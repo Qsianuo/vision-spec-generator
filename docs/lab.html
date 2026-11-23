@@ -623,22 +623,52 @@ function buildBracket() {
   const colBot = -0.44, colH = colTop - colBot, colY = (colTop + colBot) / 2;
   const CZ = STAND.colZ, CW = STAND.colW;
 
-  // ① 实心底板 + 两条 T 槽导轨 + 四只底脚
+  // ① 底板、T 槽导轨与底脚：按所选平台的长宽比例切换结构示意
+  const frontZ = -0.60 + STAND.d * 0.40;
+  const railZ = frontZ - 0.36;
   boxAt(STAND.w, 0.72, STAND.d, MAT.base, 0, -0.80, -0.60, bracket);
-  for (const z of [3.15, 3.45]) {
-    boxAt(7.0, 0.10, 0.24, MAT.rail, 0, -0.39, z, bracket);
-    boxAt(7.0, 0.012, 0.075, MAT.slot, 0, -0.334, z, bracket);
+  for (const z of [railZ - 0.16, railZ + 0.16]) {
+    boxAt(STAND.w * 0.82, 0.10, 0.22, MAT.rail, 0, -0.39, z, bracket);
+    boxAt(STAND.w * 0.82, 0.012, 0.075, MAT.slot, 0, -0.334, z, bracket);
   }
-  for (const x of [-3.7, 3.7]) for (const z of [-4.75, 3.25])
-    cylAt(0.17, 0.16, MAT.dark, x, -1.20, z, 'y', bracket);
+  for (const x of [-STAND.w * 0.43, STAND.w * 0.43]) {
+    for (const z of [-0.60 - STAND.d * 0.44, -0.60 + STAND.d * 0.44]) {
+      cylAt(0.17, 0.16, MAT.dark, x, -1.20, z, 'y', bracket);
+    }
+  }
 
   // 前面板：小屏 + 指示灯 + 旋钮
-  const fz = 3.83;
-  boxAt(3.0, 0.34, 0.03, MAT.slot, 0, -0.78, fz, bracket);
-  boxAt(0.90, 0.22, 0.02, MAT.lens, 0.75, -0.78, fz + 0.02, bracket);
-  for (let i = 0; i < 3; i++)
-    cylAt(0.055, 0.02, i === 0 ? MAT.led : MAT.knob, -1.10 + i * 0.28, -0.78, fz + 0.03, 'z', bracket);
-  cylAt(0.13, 0.10, MAT.knob, 1.48, -0.78, fz + 0.05, 'z', bracket);
+  const fz = frontZ + 0.05;
+  boxAt(STAND.w * 0.36, 0.34, 0.03, MAT.slot, 0, -0.78, fz, bracket);
+  boxAt(0.90, 0.22, 0.02, MAT.lens, STAND.w * 0.09, -0.78, fz + 0.02, bracket);
+  for (let i = 0; i < 3; i++) {
+    cylAt(0.055, 0.02, i === 0 ? MAT.led : MAT.knob, -STAND.w * 0.14 + i * 0.28, -0.78, fz + 0.03, 'z', bracket);
+  }
+  cylAt(0.13, 0.10, MAT.knob, STAND.w * 0.19, -0.78, fz + 0.05, 'z', bracket);
+
+  // 大视野四立柱平台增加外围立柱与横向连接梁；中央滑台保留为相机调节示意。
+  if (activeBench && activeBench.visual.frame === 'four-post') {
+    const px = STAND.w * 0.43;
+    const pz = [-0.60 - STAND.d * 0.40, -0.60 + STAND.d * 0.40];
+    for (const x of [-px, px]) {
+      for (const z of pz) {
+        boxAt(0.30, colH, 0.30, MAT.rail, x, colY, z, bracket);
+        boxAt(0.42, 0.16, 0.42, MAT.dark, x, colBot + 0.08, z, bracket);
+      }
+    }
+    boxAt(STAND.w * 0.92, 0.28, 0.30, MAT.rail, 0, camBodyY, pz[0], bracket);
+    boxAt(STAND.w * 0.92, 0.28, 0.30, MAT.rail, 0, colTop, pz[1], bracket);
+    for (const z of pz) {
+      boxAt(0.26, 0.22, STAND.d * 0.80, MAT.rail, 0, colTop, -0.60, bracket);
+    }
+  } else if (activeBench && activeBench.visual.frame === 'portable') {
+    // 便携式平台以两根分置支柱表达相机/光源分开安装的结构。
+    for (const x of [-STAND.w * 0.34, STAND.w * 0.34]) {
+      boxAt(0.24, colH * 0.76, 0.24, MAT.part, x, colBot + colH * 0.38, STAND.colZ, bracket);
+      boxAt(0.40, 0.16, 0.40, MAT.dark, x, colBot + 0.08, STAND.colZ, bracket);
+    }
+    boxAt(STAND.w * 0.78, 0.18, 0.24, MAT.rail, 0, camBodyY + 0.9, STAND.colZ, bracket);
+  }
 
   // ② 立柱：方铝型材，正面双 T 槽 + 一列安装孔 + 顶盖 + 根部法兰
   boxAt(CW, colH, CW, MAT.rail, 0, colY, CZ, bracket);
