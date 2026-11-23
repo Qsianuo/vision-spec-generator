@@ -53,28 +53,28 @@
     },
     {
       id: 'bmt-jc1903', vendor: 'BMT', model: 'BMT-JC1903',
-      dimensions: '900 × 800 × 1400 mm（原页面表格字段错位，采购前复核）',
+      dimensions: '尺寸字段冲突（待厂商确认）',
       usage: '3D、线扫与面阵光学实验。',
       features: [
         '厂商页面列出的适用范围包含 3D、线扫及面阵光学实验',
-        '页面同时列出铝合金材质信息；型号、尺寸与材质需以正式规格书再次核对'
+        '原页面“产品尺寸”行填“铝合金”，“产品材质”行填“900mm×800mm×1400mm”；字段与内容对应关系冲突，暂不采信具体尺寸'
       ],
       note: '公开页面未提供运动轴行程、控制器通道、负载和重复定位精度。',
       source: 'https://www.bmtmv.com/guangxue-peijian/34.html',
-      verified: true,
+      verified: false,
       visual: { w: 9.0, d: 8.0, frame: 'single' }
     },
     {
       id: 'bmt-jc1918', vendor: 'BMT', model: 'BMT-JC1918-CCD',
-      dimensions: '700 × 700 × 1270 mm（原页面表格字段错位，采购前复核）',
+      dimensions: '尺寸字段冲突（待厂商确认）',
       usage: '面阵光学实验。',
       features: [
         '厂商页面标注适用于面阵光学实验',
-        '页面同时列出铝合金材质信息；尺寸与材质字段顺序需以正式规格书再次核对'
+        '原页面“产品尺寸”行填“铝合金”，“产品材质”行填“700mm×700mm×1270mm”；字段与内容对应关系冲突，暂不采信具体尺寸'
       ],
       note: '公开页面未提供 XYZ 行程、相机夹持范围、控制器参数及负载。',
       source: 'https://www.bmtmv.com/guangxue-peijian/34.html',
-      verified: true,
+      verified: false,
       visual: { w: 7.0, d: 7.0, frame: 'single' }
     },
     {
