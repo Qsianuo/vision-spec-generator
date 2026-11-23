@@ -3,7 +3,7 @@
 
 背景：web/ 与 docs/ 是同一套 UI 的两份副本，此前靠手工同步，
 每次改几何都要在两套行号体系里重复改，已经漏过一次（docs 停留在旧几何）。
-这里把两版的固定差异收敛成 5 条确定性替换，其余内容逐字继承。
+这里把两版的固定差异收敛成 4 条确定性替换，其余内容逐字继承。
 
 用法：
   python scripts/build_docs.py           # 重新生成 docs/lab.html
@@ -62,7 +62,7 @@ def build(text: str) -> str:
         if hits != 1:
             raise SystemExit(f"[build_docs] 锚点「{desc}」匹配 {hits} 处，期望 1 处，已中止")
         text = text.replace(old, new)
-    leftovers = [p for p in ("/api/lab", "/api/version") if p in text]
+    leftovers = [p for p in ("/api/lab", "/api/version", "/bench-data.js") if p in text]
     if leftovers:
         raise SystemExit(f"[build_docs] 产物仍含动态接口引用：{', '.join(leftovers)}")
     return text
@@ -89,8 +89,8 @@ def main(argv: list[str]) -> int:
         print("[build_docs] docs/lab.html 与 docs/bench-data.js 已同步")
         return 0
 
-    DST.write_text(out, encoding="utf-8", newline="\\n")
-    BENCH_DST.write_text(bench_data, encoding="utf-8", newline="\\n")
+    DST.write_text(out, encoding="utf-8", newline="\n")
+    BENCH_DST.write_text(bench_data, encoding="utf-8", newline="\n")
     print(f"[build_docs] 已生成 docs/lab.html（{len(out)} 字符）与 docs/bench-data.js（{len(bench_data)} 字符）")
     return 0
 
