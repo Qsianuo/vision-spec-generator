@@ -748,8 +748,8 @@ function buildBracket() {
     }
     boxAt(STAND.w * 0.92, 0.28, 0.30, MAT.rail, 0, camBodyY, pz[0], bracket);
     boxAt(STAND.w * 0.92, 0.28, 0.30, MAT.rail, 0, colTop, pz[1], bracket);
-    for (const z of pz) {
-      boxAt(0.26, 0.22, STAND.d * 0.80, MAT.rail, 0, colTop, -0.60, bracket);
+    for (const x of [-px, px]) {
+      boxAt(0.26, 0.22, STAND.d * 0.80, MAT.rail, x, colTop, -0.60, bracket);
     }
   } else if (activeBench && activeBench.visual.frame === 'portable') {
     // 便携式平台以两根分置支柱表达相机/光源分开安装的结构。
