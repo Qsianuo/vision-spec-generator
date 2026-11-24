@@ -4,7 +4,8 @@ S1 阶段只用到 draft-2020-12 的一个受控子集：
   type / required / properties / additionalProperties / items / enum / const /
   pattern / minimum / maximum / exclusiveMinimum / exclusiveMaximum /
   minItems / maxItems / minLength / maxLength / allOf / anyOf / if-then-else / $ref(局部) /
-  patternProperties（用于「按字段名形态约束取值」，如 A 级实测几何的 *_mm 尺寸字段）
+  patternProperties（用于「按字段名形态约束取值」，如 A 级实测几何的 *_mm 尺寸字段）/
+  not / propertyNames（组合起来可表达「至少存在一个匹配某模式的属性名」）
 
 校验函数返回错误字符串列表（空列表表示通过），不做异常控制流，便于测试与报告。
 
@@ -23,7 +24,7 @@ from typing import Any
 # 参与实例校验的受支持关键字。
 SUPPORTED_KEYWORDS = frozenset({
     "type", "required", "properties", "additionalProperties", "patternProperties",
-    "items", "enum", "const", "pattern", "minimum", "maximum",
+    "propertyNames", "not", "items", "enum", "const", "pattern", "minimum", "maximum",
     "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems",
     "minLength", "maxLength", "allOf", "anyOf", "if", "then", "else", "$ref",
 })
@@ -38,7 +39,7 @@ SCHEMA_ANNOTATIONS = frozenset({
 CONTAINER_KEYWORDS = frozenset({"definitions", "$defs"})
 
 _SUBSCHEMA_MAP_KEYS = ("properties", "definitions", "$defs")
-_SUBSCHEMA_DICT_KEYS = ("if", "then", "else")
+_SUBSCHEMA_DICT_KEYS = ("if", "then", "else", "not", "propertyNames")
 _SUBSCHEMA_LIST_KEYS = ("allOf", "anyOf")
 
 
@@ -221,6 +222,16 @@ def _validate_layer(instance: Any, layer: dict, root: dict, path: str,
         branch_errors = [validate(instance, sub, root, path) for sub in layer["anyOf"]]
         if all(branch_errors):
             errors.append(f"{path}: anyOf 全部失败：{branch_errors}")
+    if "not" in layer:
+        # 子 schema 通过 ⇒ 本层失败（取反语义）
+        if not validate(instance, layer["not"], root, path):
+            errors.append(f"{path}: 不应满足 not 子 schema")
+    if "propertyNames" in layer and isinstance(instance, dict):
+        # 每个属性名作为字符串实例，对该子 schema 校验；任一属性名不满足即失败
+        for key in instance:
+            errors.extend(
+                validate(key, layer["propertyNames"], root, f"{path}.propertyNames[{key!r}]")
+            )
     if "if" in layer:
         cond = validate(instance, layer["if"], root, path)
         if not cond:

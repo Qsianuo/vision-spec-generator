@@ -377,7 +377,7 @@ def _check_model_level_evidence(entity: dict, label: str) -> list[str]:
         if not entity.get(field):
             errors.append(f"{label} A 级缺 {field}")
 
-    # —— 几何必须是真实实测（A 级禁止 illustrative）——
+    # —— 几何必须是真实实测（A 级禁止 illustrative，且至少一个实测尺寸）——
     geometry = entity.get("geometry")
     if not isinstance(geometry, dict):
         errors.append(f"{label} A 级 geometry 必须是对象（真实实测几何）")
@@ -386,6 +386,19 @@ def _check_model_level_evidence(entity: dict, label: str) -> list[str]:
             f"{label} A 级 geometry.unit_kind 必须为 measured_mm"
             f"（实际 {geometry.get('unit_kind')!r}；A 级禁止 illustrative 示意几何）"
         )
+    else:
+        # 至少一个合法的实测尺寸字段（*_mm / *_mm2，值为非负数值）。
+        # unit_kind / note / 计数字段（*count）都不算实测尺寸。
+        measured_dims = [
+            k for k, v in geometry.items()
+            if _MM_SUFFIX.search(k)
+            and isinstance(v, (int, float)) and not isinstance(v, bool) and v >= 0
+        ]
+        if not measured_dims:
+            errors.append(
+                f"{label} A 级 geometry 至少要有一个实测尺寸字段（*_mm / *_mm2）；"
+                "unit_kind / note / 计数字段（*count）不算实测尺寸"
+            )
 
     # —— 最小测量集：至少一项绝对量被实测 ——
     measured: list[str] = []
@@ -422,14 +435,23 @@ def _check_model_level_evidence(entity: dict, label: str) -> list[str]:
                         f"{label} A 级 radiometry.calibration.units 缺 {field} 的单位"
                     )
 
-    # —— 不确定度 ——
+    # —— 不确定度（A 级：value / coverage 必须是非负数值，不允许 null）——
     uncertainty = get_path(entity, "radiometry.uncertainty")
     if not isinstance(uncertainty, dict):
         errors.append(f"{label} A 级绝对量缺 radiometry.uncertainty（不确定度声明）")
     else:
-        for key in ("kind", "value", "coverage"):
-            if uncertainty.get(key) is None:
-                errors.append(f"{label} A 级 radiometry.uncertainty 缺 {key}")
+        if not uncertainty.get("kind"):
+            errors.append(f"{label} A 级 radiometry.uncertainty 缺 kind")
+        for key in ("value", "coverage"):
+            value = uncertainty.get(key)
+            if value is None:
+                errors.append(f"{label} A 级 radiometry.uncertainty 缺 {key}（不允许 null）")
+            elif isinstance(value, bool) or not isinstance(value, (int, float)):
+                errors.append(
+                    f"{label} A 级 radiometry.uncertainty {key} 必须是数值，实际 {value!r}"
+                )
+            elif value < 0:
+                errors.append(f"{label} A 级 radiometry.uncertainty {key} 不得为负：{value}")
 
     if not get_path(entity, "evidence.refs"):
         errors.append(f"{label} A 级 evidence.refs 必须非空")

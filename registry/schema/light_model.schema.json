@@ -147,6 +147,11 @@
               "_mm$": { "type": "number", "minimum": 0 },
               "_mm2$": { "type": "number", "minimum": 0 },
               "count$": { "type": "integer", "minimum": 0 }
+            },
+            "not": {
+              "propertyNames": {
+                "not": { "pattern": "_mm2?$" }
+              }
             }
           },
           "radiometry": {
@@ -182,8 +187,8 @@
                 "required": ["kind", "value", "coverage"],
                 "properties": {
                   "kind": { "type": "string", "enum": ["relative", "absolute"] },
-                  "value": { "type": ["number", "null"], "minimum": 0 },
-                  "coverage": { "type": ["number", "null"], "minimum": 0 }
+                  "value": { "type": "number", "minimum": 0 },
+                  "coverage": { "type": "number", "minimum": 0 }
                 }
               }
             },

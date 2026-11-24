@@ -735,6 +735,34 @@ class TestALevelMeasuredGeometry(RegistryTestBase):
         self.assertEqual(self._schema_errors(model), [])
         self.assertEqual(self._reality_errors(model), [])
 
+    def test_a_level_geometry_requires_at_least_one_measured_dimension(self):
+        """A 级几何至少要有一个实测尺寸字段（unit_kind / note / 计数字段都不算）。"""
+        cases = (
+            ("只有 unit_kind", {"unit_kind": "measured_mm"}),
+            ("unit_kind + note", {"unit_kind": "measured_mm", "note": "占位"}),
+            ("unit_kind + 计数字段", {"unit_kind": "measured_mm", "led_count": 12}),
+            ("unit_kind + 示意命名尺寸", {"unit_kind": "measured_mm", "radius_u": 38.0}),
+        )
+        for name, geometry in cases:
+            with self.subTest(case=name):
+                model = self._a_model(geometry=geometry)
+                self.assertTrue(self._schema_errors(model), f"{name}: Schema 层未拦截")
+                errs = self._reality_errors(model)
+                self.assertTrue(any("实测尺寸" in e for e in errs), f"{name}: {errs}")
+
+    def test_a_level_geometry_measured_dimension_satisfies_requirement(self):
+        """含一个合法实测尺寸（*_mm 或 *_mm2）时两层都通过（正例）。"""
+        for name, geometry in (
+            ("radius_mm", {"unit_kind": "measured_mm", "radius_mm": 38.0}),
+            ("area_mm2", {"unit_kind": "measured_mm", "area_mm2": 452.0}),
+            ("多字段 + 计数", {"unit_kind": "measured_mm", "radius_mm": 38.0,
+                               "thickness_mm": 2.5, "led_count": 12}),
+        ):
+            with self.subTest(case=name):
+                model = self._a_model(geometry=geometry)
+                self.assertEqual(self._schema_errors(model), [], name)
+                self.assertEqual(self._reality_errors(model), [], name)
+
 
 # ── S1 P1-02：A 级绝对测量证据（最小测量集）────────────────────────
 class TestALevelAbsoluteEvidence(RegistryTestBase):
@@ -788,6 +816,33 @@ class TestALevelAbsoluteEvidence(RegistryTestBase):
                 self.assertTrue(self._schema_errors(model), f"{name}: Schema 层未拦截")
                 errs = self._reality_errors(model)
                 self.assertTrue(any("uncertainty" in e for e in errs), f"{name}: {errs}")
+
+    def test_a_level_uncertainty_value_and_coverage_must_be_numeric(self):
+        """A 级 uncertainty 的 value / coverage 必须是非负数值（不允许 null / 负数）。"""
+        cases = (
+            ("value=null", "value", None),
+            ("coverage=null", "coverage", None),
+            ("value 为负", "value", -0.01),
+            ("coverage 为负", "coverage", -1),
+            ("value 非数值", "value", "5%"),
+        )
+        for name, key, bad in cases:
+            with self.subTest(case=name):
+                model = self._a_model()
+                model["radiometry"]["uncertainty"][key] = bad
+                self.assertTrue(self._schema_errors(model), f"{name}: Schema 层未拦截")
+                errs = self._reality_errors(model)
+                self.assertTrue(any(key in e for e in errs), f"{name}: {errs}")
+
+    def test_a_level_uncertainty_legal_values_pass_both_layers(self):
+        """合法的不确定度数值（正例）两层都通过。"""
+        for value, coverage in ((0.05, 2.0), (0.0, 1.0), (12.5, 3.0)):
+            with self.subTest(value=value, coverage=coverage):
+                model = self._a_model()
+                model["radiometry"]["uncertainty"]["value"] = value
+                model["radiometry"]["uncertainty"]["coverage"] = coverage
+                self.assertEqual(self._schema_errors(model), [])
+                self.assertEqual(self._reality_errors(model), [])
 
     def test_a_level_requires_calibration_traceability(self):
         """缺 calibration / instrument / cal_date / units → 必须失败（两层都拦）。"""
