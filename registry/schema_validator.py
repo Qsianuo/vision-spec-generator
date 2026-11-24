@@ -8,8 +8,9 @@ S1 阶段只用到 draft-2020-12 的一个受控子集：
 校验函数返回错误字符串列表（空列表表示通过），不做异常控制流，便于测试与报告。
 
 v0.7.0 S1 收尾修订：
-  1. `$ref` 不再提前 return：引用目标与 `$ref` 同级关键字合并（同级优先覆盖），
-     再走完整 validate() 流程，同级 minimum / maxItems / if-then 等约束不再被丢弃。
+  1. `$ref` 采用**合取**语义：引用目标与各级 $ref 的同级约束各成一个 layer，
+     对 instance 逐层执行完整校验并汇总全部错误。任何同名约束都必须同时满足，
+     同级约束不得放宽目标约束（如目标 maxItems=8、同级 maxItems=10，长度 9 仍报错）。
   2. 未知关键字不再静默忽略：既非受支持关键字也非注解的关键字一律报错，
      防止 `requried` / `minmum` 之类拼写错误让门禁形同虚设。
 """
@@ -121,104 +122,70 @@ def _type_ok(instance: Any, wanted: str) -> bool:
     raise ValueError(f"未知 type：{wanted}")
 
 
-def validate(instance: Any, schema: dict, root: dict | None = None, path: str = "$") -> list[str]:
-    """按 schema 校验 instance，返回错误信息列表。
+def _validate_layer(instance: Any, layer: dict, root: dict, path: str,
+                    is_root_layer: bool) -> list[str]:
+    """对单个 schema layer 执行完整校验主体，返回该层的错误列表。
 
-    `$ref` 展开为「引用目标 + 同级关键字」的合并对象（同级优先覆盖），随后继续
-    走完整校验流程；合并对象已剔除本次解析的 `$ref`，并以 seen_refs 兜底
-    阻止循环引用导致的无限递归。
+    合取语义的关键：引用目标与各级同级约束各自成层，本函数被逐层调用，
+    外层汇总全部错误，因此任何一层都不能被另一层覆盖或放宽。
     """
-    if root is None:
-        root = schema
-    errors: list[str] = []
-    if not isinstance(schema, dict):
-        return [f"{path}: schema 必须是对象，实际 {type(schema).__name__}"]
-
-    # 合并会生成新 dict，容器关键字的 root 判定必须在合并前记录。
-    is_root_schema = schema is root
-
-    # —— 局部 $ref 展开（同级优先覆盖，不提前 return）——
-    seen_refs: set[str] = set()
-    while "$ref" in schema:
-        ref = schema["$ref"]
-        if not isinstance(ref, str):
-            errors.append(f"{path}: $ref 必须是字符串，实际 {ref!r}")
-            return errors
-        if ref in seen_refs:
-            errors.append(f"{path}: $ref 循环引用：{ref}")
-            return errors
-        seen_refs.add(ref)
-        try:
-            target = _resolve_ref(ref, root)
-        except ValueError as exc:
-            errors.append(f"{path}: {exc}")
-            return errors
-        if not isinstance(target, dict):
-            errors.append(f"{path}: $ref 目标不是 schema 对象：{ref}")
-            return errors
-        siblings = {k: v for k, v in schema.items() if k != "$ref"}
-        merged = dict(target)
-        merged.update(siblings)  # 同级关键字覆盖引用目标，其余叠加
-        schema = merged           # 不含本次 $ref，继续完整流程
-
-    # —— 关键字白名单（未知关键字 / 容器位置错误）——
-    errors.extend(schema_keyword_errors(schema, is_root=is_root_schema, path=path))
+    errors: list[str] = schema_keyword_errors(layer, is_root=is_root_layer, path=path)
 
     # —— type ——
-    if "type" in schema:
-        wanted = schema["type"]
+    if "type" in layer:
+        wanted = layer["type"]
         wanted_list = wanted if isinstance(wanted, list) else [wanted]
         if not any(_type_ok(instance, t) for t in wanted_list):
             errors.append(f"{path}: 期望类型 {wanted_list}，实际 {type(instance).__name__}")
             return errors
 
     # —— const ——
-    if "const" in schema:
-        if instance != schema["const"]:
-            errors.append(f"{path}: 期望常量 {schema['const']!r}，实际 {instance!r}")
+    if "const" in layer:
+        if instance != layer["const"]:
+            errors.append(f"{path}: 期望常量 {layer['const']!r}，实际 {instance!r}")
 
     # —— enum ——
-    if "enum" in schema:
-        if instance not in schema["enum"]:
-            errors.append(f"{path}: 值 {instance!r} 不在枚举 {schema['enum']!r} 中")
+    if "enum" in layer:
+        if instance not in layer["enum"]:
+            errors.append(f"{path}: 值 {instance!r} 不在枚举 {layer['enum']!r} 中")
 
     # —— 字符串 ——
     if isinstance(instance, str):
-        if "minLength" in schema and len(instance) < schema["minLength"]:
-            errors.append(f"{path}: 字符串长度 {len(instance)} < minLength {schema['minLength']}")
-        if "maxLength" in schema and len(instance) > schema["maxLength"]:
-            errors.append(f"{path}: 字符串长度 {len(instance)} > maxLength {schema['maxLength']}")
-        if "pattern" in schema and re.search(schema["pattern"], instance) is None:
-            errors.append(f"{path}: 字符串 {instance!r} 不匹配 pattern {schema['pattern']!r}")
+        if "minLength" in layer and len(instance) < layer["minLength"]:
+            errors.append(f"{path}: 字符串长度 {len(instance)} < minLength {layer['minLength']}")
+        if "maxLength" in layer and len(instance) > layer["maxLength"]:
+            errors.append(f"{path}: 字符串长度 {len(instance)} > maxLength {layer['maxLength']}")
+        if "pattern" in layer and re.search(layer["pattern"], instance) is None:
+            errors.append(f"{path}: 字符串 {instance!r} 不匹配 pattern {layer['pattern']!r}")
 
     # —— 数值 ——
     if isinstance(instance, (int, float)) and not isinstance(instance, bool):
-        if "minimum" in schema and instance < schema["minimum"]:
-            errors.append(f"{path}: {instance} < minimum {schema['minimum']}")
-        if "maximum" in schema and instance > schema["maximum"]:
-            errors.append(f"{path}: {instance} > maximum {schema['maximum']}")
-        if "exclusiveMinimum" in schema and instance <= schema["exclusiveMinimum"]:
-            errors.append(f"{path}: {instance} <= exclusiveMinimum {schema['exclusiveMinimum']}")
-        if "exclusiveMaximum" in schema and instance >= schema["exclusiveMaximum"]:
-            errors.append(f"{path}: {instance} >= exclusiveMaximum {schema['exclusiveMaximum']}")
+        if "minimum" in layer and instance < layer["minimum"]:
+            errors.append(f"{path}: {instance} < minimum {layer['minimum']}")
+        if "maximum" in layer and instance > layer["maximum"]:
+            errors.append(f"{path}: {instance} > maximum {layer['maximum']}")
+        if "exclusiveMinimum" in layer and instance <= layer["exclusiveMinimum"]:
+            errors.append(f"{path}: {instance} <= exclusiveMinimum {layer['exclusiveMinimum']}")
+        if "exclusiveMaximum" in layer and instance >= layer["exclusiveMaximum"]:
+            errors.append(f"{path}: {instance} >= exclusiveMaximum {layer['exclusiveMaximum']}")
 
     # —— 数组 ——
     if isinstance(instance, list):
-        if "minItems" in schema and len(instance) < schema["minItems"]:
-            errors.append(f"{path}: 元素数 {len(instance)} < minItems {schema['minItems']}")
-        if "maxItems" in schema and len(instance) > schema["maxItems"]:
-            errors.append(f"{path}: 元素数 {len(instance)} > maxItems {schema['maxItems']}")
-        if "items" in schema:
+        if "minItems" in layer and len(instance) < layer["minItems"]:
+            errors.append(f"{path}: 元素数 {len(instance)} < minItems {layer['minItems']}")
+        if "maxItems" in layer and len(instance) > layer["maxItems"]:
+            errors.append(f"{path}: 元素数 {len(instance)} > maxItems {layer['maxItems']}")
+        if "items" in layer:
             for i, item in enumerate(instance):
-                errors.extend(validate(item, schema["items"], root, f"{path}[{i}]"))
+                errors.extend(validate(item, layer["items"], root, f"{path}[{i}]"))
 
     # —— 对象 ——
     if isinstance(instance, dict):
-        props = schema.get("properties", {})
-        for key in schema.get("required", []):
+        props = layer.get("properties", {})
+        for key in layer.get("required", []):
             if key not in instance:
                 errors.append(f"{path}: 缺少必填字段 {key!r}")
-        if schema.get("additionalProperties") is False:
+        if layer.get("additionalProperties") is False:
             allowed = set(props.keys())
             for key in instance:
                 if key not in allowed:
@@ -228,19 +195,63 @@ def validate(instance: Any, schema: dict, root: dict | None = None, path: str = 
                 errors.extend(validate(instance[key], sub, root, f"{path}.{key}"))
 
     # —— 组合关键字 ——
-    if "allOf" in schema:
-        for i, sub in enumerate(schema["allOf"]):
+    if "allOf" in layer:
+        for i, sub in enumerate(layer["allOf"]):
             errors.extend(validate(instance, sub, root, f"{path}(allOf[{i}])"))
-    if "anyOf" in schema:
-        branch_errors = [validate(instance, sub, root, path) for sub in schema["anyOf"]]
+    if "anyOf" in layer:
+        branch_errors = [validate(instance, sub, root, path) for sub in layer["anyOf"]]
         if all(branch_errors):
             errors.append(f"{path}: anyOf 全部失败：{branch_errors}")
-    if "if" in schema:
-        cond = validate(instance, schema["if"], root, path)
+    if "if" in layer:
+        cond = validate(instance, layer["if"], root, path)
         if not cond:
-            if "then" in schema:
-                errors.extend(validate(instance, schema["then"], root, path))
-        elif "else" in schema:
-            errors.extend(validate(instance, schema["else"], root, path))
+            if "then" in layer:
+                errors.extend(validate(instance, layer["then"], root, path))
+        elif "else" in layer:
+            errors.extend(validate(instance, layer["else"], root, path))
 
+    return errors
+
+
+def validate(instance: Any, schema: dict, root: dict | None = None, path: str = "$") -> list[str]:
+    """按 schema 校验 instance，返回错误信息列表。
+
+    `$ref` 展开为多个 layer：每层 $ref 的同级约束各成一个 layer，最终解析到的
+    目标成为最后一个 layer（目标自身若还有 $ref 会继续展开）。对每个 layer
+    分别执行完整校验主体并汇总错误，实现「合取」—— 同级不得覆盖或放宽目标约束。
+    每层都跑 schema_keyword_errors；只有 layer 本身就是 root 对象时才算 root，
+    避免目标层误报「definitions 仅允许在 root」。seen_refs 兜底阻止循环引用。
+    """
+    if root is None:
+        root = schema
+    if not isinstance(schema, dict):
+        return [f"{path}: schema 必须是对象，实际 {type(schema).__name__}"]
+
+    # —— 把 $ref 链展开为 layer 列表（不合并、不覆盖）——
+    layers: list[dict] = []
+    current = schema
+    seen_refs: set[str] = set()
+    while "$ref" in current:
+        ref = current["$ref"]
+        if not isinstance(ref, str):
+            return [f"{path}: $ref 必须是字符串，实际 {ref!r}"]
+        if ref in seen_refs:
+            return [f"{path}: $ref 循环引用：{ref}"]
+        seen_refs.add(ref)
+        try:
+            target = _resolve_ref(ref, root)
+        except ValueError as exc:
+            return [f"{path}: {exc}"]
+        if not isinstance(target, dict):
+            return [f"{path}: $ref 目标不是 schema 对象：{ref}"]
+        sibling_layer = {k: v for k, v in current.items() if k != "$ref"}
+        if sibling_layer:
+            layers.append(sibling_layer)
+        current = target  # 目标自身若还有 $ref，下一轮继续展开
+
+    layers.append(current)  # 最终解析到的目标层
+
+    errors: list[str] = []
+    for layer in layers:
+        errors.extend(_validate_layer(instance, layer, root, path, layer is root))
     return errors

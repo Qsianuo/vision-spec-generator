@@ -41,6 +41,68 @@ ABSOLUTE_NULL_PATHS = (
 # A 级型号类实体的身份字段（B / C 级不得携带，A 级必须齐全）。
 IDENTITY_FIELDS = ("vendor", "model_name", "revision", "datasheet_ref")
 
+# A 级证据按实体类型定义（v0.7.0 S1 最终收尾）。
+# 不再用 model_like 布尔把 LightModel 口径机械外推到其它实体：每个实体有自己的
+# 适用范围、专属证据清单与 S1 开放状态。S1 未开放的实体只在表中登记口径，
+# 代码不检查其 schema 中不存在的字段，避免代码与 Schema 互相矛盾。
+#   applicable      : A 级概念是否适用于该实体
+#   required_evidence: 该实体专属（两两不同）的 A 级证据清单
+#   scope           : 适用范围说明
+#   s1_status       : S1 阶段开放状态
+#   enforced_in_s1  : 代码在 S1 是否真的执行该实体的证据检查
+A_LEVEL_EVIDENCE_RULES: dict[str, dict] = {
+    "light_types": {
+        "applicable": False,
+        "required_evidence": (),
+        "scope": "分类学实体：schema 的 reality_level 是 const:'C'，A 级概念不适用，不得要求任何型号级字段",
+        "s1_status": "A 级不适用（分类学实体恒为 C）",
+        "enforced_in_s1": False,
+    },
+    "light_models": {
+        "applicable": True,
+        "required_evidence": (
+            "vendor",
+            "model_name",
+            "revision",
+            "datasheet_ref",
+            "radiometry.calibration.instrument",
+            "radiometry.calibration.cal_date",
+            "evidence.refs",
+            "geometry.unit_kind",
+        ),
+        "scope": "型号级证据：厂商身份 4 项 + 标定溯源（instrument/cal_date）+ 证据引用 + 几何单位语义",
+        "s1_status": "S1 已实现（保持现有检查强度）",
+        "enforced_in_s1": True,
+    },
+    "lab_instances": {
+        "applicable": True,
+        "required_evidence": (
+            "mount_point.unit_kind=measured_mm（安装实测几何）",
+            "安装实测溯源",
+        ),
+        "scope": "实例级证据：安装实测几何与实测溯源（非型号级字段）",
+        "s1_status": (
+            "S1 未开放 A 级（mount_point schema 仅允许 const:'illustrative'；"
+            "不得要求 evidence / survey_ref 等 schema 中不存在的字段）"
+        ),
+        "enforced_in_s1": False,
+    },
+    "spectral_curves": {
+        "applicable": True,
+        "required_evidence": (
+            "source.ref",
+            "source.instrument",
+            "source.cal_date",
+            "uncertainty.value（绝对值）",
+            "values.unit（绝对单位）",
+            "conditions（测量条件）",
+        ),
+        "scope": "曲线级证据：测量来源 + 绝对不确定度 + 绝对单位 + 测量条件",
+        "s1_status": "S1 未开放（spectral_curves 为空集且 validate_spectral_stack 未实现）",
+        "enforced_in_s1": False,
+    },
+}
+
 # 光谱校验边界（v0.7.0 S1）：本阶段只校验 schema 定义，不实现光谱栈计算。
 # 供门禁（scripts/gen_registry.py）与 tests/test_registry.py 共同引用，避免各处口径不一。
 SPECTRAL_VALIDATION_SCOPE: dict[str, Any] = {
@@ -157,9 +219,8 @@ def validate_schema_layer(data: dict, schemas: dict) -> list[str]:
 
 
 # —— A/B/C 真实性统一规则（v0.7.0 S1 收尾）——
-# 原实现只作用于 light_models；现推广到 LightType / LightModel / LabInstance /
-# SpectralCurve 四实体，共用同一套 A/B/C 判定函数。LightType 恒 C 由 schema
-# const:"C" 保证；SpectralCurve 的等级位于 source.reality_level。
+# 四实体共用同一套 A/B/C 判定函数。LightType 恒 C 由 schema const:"C" 保证；
+# SpectralCurve 的等级位于 source.reality_level。A 级证据按实体类型查表分派。
 def _reality_label(group: str, id_key: str, entity: dict) -> str:
     """构造带实体标识的错误前缀。"""
     return f"{group}[{entity.get(id_key, '?')}]"
@@ -198,38 +259,52 @@ def _reality_b(entity: dict, label: str) -> list[str]:
     return errors
 
 
-def _reality_a(entity: dict, label: str, model_like: bool) -> list[str]:
-    """A（真实可标定）。
+def _check_model_level_evidence(entity: dict, label: str) -> list[str]:
+    """LightModel 专属型号级证据检查（保持 S1 现有检查强度）。
 
-    model_like=True（LightModel）执行型号类完整必填检查：
-      vendor/model_name/revision/datasheet_ref、radiometry.calibration
-      （含 instrument/cal_date，即单位与不确定度溯源）、evidence.refs 非空、
-      geometry 声明已知 unit_kind（单位齐全）。
-    LightType / LabInstance / SpectralCurve 无 radiometry 与型号身份字段，
-    按需求中「（型号类）」的限定只执行通用部分：不得有未说明的估计值。
+    口径来自 A_LEVEL_EVIDENCE_RULES['light_models']['required_evidence']：
+    vendor / model_name / revision / datasheet_ref +
+    radiometry.calibration.instrument / cal_date + evidence.refs + geometry.unit_kind。
+    该函数只由 light_models 分派，绝不外推到其它实体。
     """
     errors: list[str] = []
-    if model_like:
-        for field in IDENTITY_FIELDS:
-            if not entity.get(field):
-                errors.append(f"{label} A 级缺 {field}")
-        calibration = get_path(entity, "radiometry.calibration")
-        if not isinstance(calibration, dict):
-            errors.append(f"{label} A 级绝对量缺 radiometry.calibration")
-        else:
-            # 单位与不确定度齐全：标定记录须带溯源仪器 / 日期（不确定度来源）。
-            for key in ("instrument", "cal_date"):
-                if not calibration.get(key):
-                    errors.append(
-                        f"{label} A 级 radiometry.calibration 缺 {key}（单位与不确定度溯源）"
-                    )
-        if not get_path(entity, "evidence.refs"):
-            errors.append(f"{label} A 级 evidence.refs 必须非空")
-        geometry = entity.get("geometry")
-        if not isinstance(geometry, dict) or geometry.get("unit_kind") not in (
-            "measured_mm", "illustrative"
-        ):
-            errors.append(f"{label} A 级 geometry 须声明已知 unit_kind（单位齐全）")
+    for field in IDENTITY_FIELDS:
+        if not entity.get(field):
+            errors.append(f"{label} A 级缺 {field}")
+    calibration = get_path(entity, "radiometry.calibration")
+    if not isinstance(calibration, dict):
+        errors.append(f"{label} A 级绝对量缺 radiometry.calibration")
+    else:
+        # 单位与不确定度齐全：标定记录须带溯源仪器 / 日期（不确定度来源）。
+        for key in ("instrument", "cal_date"):
+            if not calibration.get(key):
+                errors.append(
+                    f"{label} A 级 radiometry.calibration 缺 {key}（单位与不确定度溯源）"
+                )
+    if not get_path(entity, "evidence.refs"):
+        errors.append(f"{label} A 级 evidence.refs 必须非空")
+    geometry = entity.get("geometry")
+    if not isinstance(geometry, dict) or geometry.get("unit_kind") not in (
+        "measured_mm", "illustrative"
+    ):
+        errors.append(f"{label} A 级 geometry 须声明已知 unit_kind（单位齐全）")
+    return errors
+
+
+def _reality_a(entity: dict, label: str, group: str) -> list[str]:
+    """A（真实可标定）：按 A_LEVEL_EVIDENCE_RULES[group] 查表分派。
+
+    S1 仅对 light_models 执行型号级完整证据检查；light_types 的 A 级概念不适用；
+    lab_instances / spectral_curves 在 S1 未开放 A 级，仅在规则表中登记专属证据口径，
+    代码不要求其 schema 中不存在的字段，避免代码与 Schema 互相矛盾。
+    四实体共用「A 级不得携带 approximation（未说明的估计值）」通用规则。
+    """
+    rule = A_LEVEL_EVIDENCE_RULES.get(group)
+    if rule is None:
+        return [f"{label} 缺少 A 级证据规则定义（group={group!r}）"]
+    errors: list[str] = []
+    if rule["applicable"] and rule["enforced_in_s1"]:
+        errors.extend(_check_model_level_evidence(entity, label))
     # 通用：A 级不得有未说明的估计值（工程近似由 B 级承载）。
     approximation = get_path(entity, "approximation")
     if approximation not in (None, {}):
@@ -241,20 +316,20 @@ def validate_reality_levels(data: dict) -> list[str]:
     """四实体统一 A/B/C 真实性规则，返回错误列表。
 
     规则：
-      A 真实可标定 —— 型号类字段 + calibration + evidence.refs + 单位/不确定度齐全，
-                      不得有未说明的估计值；
+      A 真实可标定 —— 按 A_LEVEL_EVIDENCE_RULES 按实体类型分派专属证据，
+                      不得有未说明的估计值（不得携带 approximation）；
       B 工程近似   —— approximation.method + failure_boundary，且不得携带 A 级绝对量；
       C 结构示意   —— ABSOLUTE_NULL_PATHS 全 null，型号身份字段全 null；
       未知等级     —— 报错。
     """
     groups = (
-        ("light_types", "type_id", "reality_level", False),
-        ("light_models", "model_id", "reality_level", True),
-        ("lab_instances", "instance_id", "reality_level", False),
-        ("spectral_curves", "curve_id", "source.reality_level", False),
+        ("light_types", "type_id", "reality_level"),
+        ("light_models", "model_id", "reality_level"),
+        ("lab_instances", "instance_id", "reality_level"),
+        ("spectral_curves", "curve_id", "source.reality_level"),
     )
     errors: list[str] = []
-    for group, id_key, level_path, model_like in groups:
+    for group, id_key, level_path in groups:
         for entity in data.get(group, []):
             label = _reality_label(group, id_key, entity)
             level = get_path(entity, level_path)
@@ -265,7 +340,7 @@ def validate_reality_levels(data: dict) -> list[str]:
             elif level == "B":
                 errors.extend(_reality_b(entity, label))
             else:
-                errors.extend(_reality_a(entity, label, model_like))
+                errors.extend(_reality_a(entity, label, group))
     return errors
 
 
@@ -304,7 +379,7 @@ def validate_consistency(data: dict) -> list[str]:
                 f"不在类型 {owner['type_id']} 允许集合 {owner['allowed_install_types']} 内"
             )
 
-    # 4)+5) 四实体统一 A/B/C 真实性规则（原实现只作用于 light_models）
+    # 4)+5) 四实体统一 A/B/C 真实性规则（A 级按实体类型查表分派）
     errors.extend(validate_reality_levels(data))
 
     # 6) 几何单位语义

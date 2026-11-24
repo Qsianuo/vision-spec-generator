@@ -74,6 +74,20 @@
         "value": { "type": ["number", "null"] },
         "coverage": { "type": ["number", "null"] }
       }
+    },
+    "approximation": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "failure_boundary"],
+          "properties": {
+            "method": { "type": "string", "minLength": 1 },
+            "failure_boundary": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
     }
   },
   "definitions": {

@@ -45,8 +45,41 @@
     "enabled_default": { "type": "boolean" },
     "reality_level": { "type": "string", "enum": ["A", "B", "C"] },
     "pending_review": { "type": "array", "items": { "type": "string" } },
-    "note": { "type": "string" }
+    "note": { "type": "string" },
+    "approximation": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "failure_boundary"],
+          "properties": {
+            "method": { "type": "string", "minLength": 1 },
+            "failure_boundary": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    }
   },
+  "allOf": [
+    {
+      "if": { "properties": { "reality_level": { "const": "B" } }, "required": ["reality_level"] },
+      "then": {
+        "required": ["approximation"],
+        "properties": {
+          "approximation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["method", "failure_boundary"],
+            "properties": {
+              "method": { "type": "string", "minLength": 1 },
+              "failure_boundary": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  ],
   "definitions": {
     "range_pair": {
       "type": "array",

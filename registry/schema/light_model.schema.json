@@ -83,7 +83,21 @@
       }
     },
     "field_status": { "type": "object" },
-    "warnings": { "type": "array", "items": { "type": "string" } }
+    "warnings": { "type": "array", "items": { "type": "string" } },
+    "approximation": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "failure_boundary"],
+          "properties": {
+            "method": { "type": "string", "minLength": 1 },
+            "failure_boundary": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    }
   },
   "allOf": [
     {
@@ -110,6 +124,23 @@
           "model_name": { "type": "string" },
           "revision": { "type": "string" },
           "datasheet_ref": { "type": "string" }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "reality_level": { "const": "B" } }, "required": ["reality_level"] },
+      "then": {
+        "required": ["approximation"],
+        "properties": {
+          "approximation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["method", "failure_boundary"],
+            "properties": {
+              "method": { "type": "string", "minLength": 1 },
+              "failure_boundary": { "type": "string", "minLength": 1 }
+            }
+          }
         }
       }
     }

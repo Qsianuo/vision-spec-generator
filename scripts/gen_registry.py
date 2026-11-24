@@ -6,7 +6,7 @@
 
 用法：
   python scripts/gen_registry.py                # 生成 registry/_generated.py
-  python scripts/gen_registry.py --check        # 门禁：schema+一致性+一一对应+派生同步+迁移零漂移
+  python scripts/gen_registry.py --check        # 门禁：schema+一致性+一一对应+派生同步+有旧值字段零漂移 / 无旧值字段结构校验
   python scripts/gen_registry.py --check-migration  # 只做静态安装字段迁移比对
 """
 from __future__ import annotations
@@ -215,7 +215,9 @@ def check_migration(data: dict) -> list[str]:
     - 6 项有旧值来源：h / h_range / tilt / tiltable 与 core.scene.LAB_MOUNT、
       LAB_LIGHTS、web/lab.html::DEF 三方对照；default_azimuth_deg /
       enabled_default 与 web/lab.html::const S（含 btnReset 复位值）对照。
-    - 5 项无旧值来源：不编造对照值，仅做存在性 + schema 合规 + 自身定义一致检查。
+      只有这一组可以称为「零漂移 / 0 mismatch」。
+    - 5 项无旧值来源：不编造对照值，仅做存在性 + schema 合规 + 自身定义一致检查，
+      不声称零漂移。
     """
     from core.scene import LAB_MOUNT, LAB_LIGHTS  # 纯计算模块，无副作用
 
@@ -259,7 +261,7 @@ def check_migration(data: dict) -> list[str]:
                 f"LAB_MOUNT={mount['tiltable']} DEF={web.get('tiltable')}"
             )
 
-        # 新增：default_azimuth_deg / enabled_default 与 const S 旧值逐字段对照。
+        # default_azimuth_deg / enabled_default 与 const S 旧值逐字段对照。
         for field, legacy in web_state.items():
             got = inst.get(field, _MISSING)
             if got is _MISSING:
@@ -269,7 +271,7 @@ def check_migration(data: dict) -> list[str]:
                     f"{type_id}.{field}: registry={got!r} web/lab.html(S)={legacy!r}"
                 )
 
-        # 新增：5 项无旧值对照字段，仅做结构校验。
+        # 5 项无旧值对照字段，仅做结构校验。
         owner = types_by_id.get(type_id, {})
         mismatches.extend(_structure_only_errors(
             inst, type_id, inst_schema, list(owner.get("allowed_install_types", []))))
@@ -277,22 +279,41 @@ def check_migration(data: dict) -> list[str]:
     return mismatches
 
 
+def _is_structure_only_mismatch(message: str) -> bool:
+    """判定一条 mismatch 是否属于「无旧值来源、仅结构校验」类。"""
+    return "仅结构校验" in message or "无旧值对照" in message
+
+
 def migration_coverage_line() -> str:
-    """显式声明覆盖字段数与未对照字段数，避免「全部逐字段比对过」的错觉。"""
+    """显式声明覆盖字段数与未对照字段数，并把「零漂移」限定在有旧值字段。"""
     return (
         f"[gen_registry] 静态安装字段覆盖：{len(LEGACY_COMPARED_FIELDS)} 项有旧值逐字段对照"
         f"（{'/'.join(LEGACY_COMPARED_FIELDS)}），"
         f"{len(STRUCTURE_ONLY_FIELDS)} 项无旧值对照、仅做结构校验"
         f"（{'/'.join(STRUCTURE_ONLY_FIELDS)}）；"
-        "无旧值来源的字段不编造对照值"
+        "无旧值来源的字段仅做结构校验与自身定义一致性校验，不声称零漂移、不编造对照值"
     )
 
 
 def print_migration(data: dict) -> list[str]:
-    """打印迁移门禁结论（含覆盖说明与光谱边界声明），返回 mismatch 列表。"""
+    """分两类打印迁移门禁结论，返回 mismatch 列表。
+
+    有旧值来源字段：逐字段对照，此范围内可称 0 mismatch / 零漂移。
+    无旧值来源字段：仅结构校验与自身定义一致性校验，不声称零漂移。
+    """
     mismatches = check_migration(data)
-    print(f"[gen_registry] 迁移比对（Registry vs LAB_MOUNT/LAB_LIGHTS/DEF + web/lab.html::S）："
-          f"{'0 mismatch' if not mismatches else str(len(mismatches)) + ' mismatch'}")
+    compared = [m for m in mismatches if not _is_structure_only_mismatch(m)]
+    structural = [m for m in mismatches if _is_structure_only_mismatch(m)]
+    print(
+        f"[gen_registry] 迁移比对 · 有旧值来源字段 {len(LEGACY_COMPARED_FIELDS)} 项逐字段对照"
+        f"（LAB_MOUNT/LAB_LIGHTS/DEF + web/lab.html::S）："
+        f"{'0 mismatch（该范围内可称零漂移）' if not compared else str(len(compared)) + ' mismatch'}"
+    )
+    print(
+        f"[gen_registry] 迁移比对 · 无旧值来源字段 {len(STRUCTURE_ONLY_FIELDS)} 项："
+        f"仅结构校验与自身定义一致性校验（{len(structural)} 处结构错误），"
+        "不声称零漂移、不编造对照值"
+    )
     print(migration_coverage_line())
     print(spectral_scope_statement(len(data["spectral_curves"])))
     for m in mismatches:
@@ -323,14 +344,20 @@ def main(argv: list[str]) -> int:
         if stale:
             status.append("registry/_generated.py 未同步")
         if migration:
-            status.append(f"迁移存在 {len(migration)} 处漂移")
+            status.append(
+                f"有旧值来源字段存在 {len(migration)} 处不一致（含有旧值对照与结构校验两类）"
+            )
         if status:
             print("[gen_registry] 门禁失败：" + "；".join(status))
             if migration:
                 for m in migration:
                     print("  - " + m)
             return 1
-        print("[gen_registry] 门禁通过：schema/一致性/一一对应 OK，派生模块已同步，迁移 0 mismatch")
+        print(
+            f"[gen_registry] 门禁通过：schema/一致性/一一对应 OK，派生模块已同步，"
+            f"有旧值来源字段 {len(LEGACY_COMPARED_FIELDS)} 项逐字段对照 0 mismatch（该范围内零漂移）；"
+            f"无旧值来源字段 {len(STRUCTURE_ONLY_FIELDS)} 项仅结构校验，不声称零漂移"
+        )
         print(migration_coverage_line())
         print(spectral_scope_statement(len(data["spectral_curves"])))
         return 0
