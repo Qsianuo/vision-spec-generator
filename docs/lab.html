@@ -710,10 +710,10 @@ function cylAt(r, h, mat, x, y, z, axis, parent) {
 }
 function buildBracket() {
   // 旋转抱箍组挂在 lightGroup 下：重建前先摘掉旧的，避免切灯型/切台面后残留重叠件。
-  // 用 splice 与 clearGroup 保持同一套移除语义（three.js 的 remove 对已 pop 的 child 无效）。
+  // 用 three.js 标准 remove()，它会同时清掉 child.parent 引用；直接 splice children
+  // 会让 spinClamp.parent 残留指向 lightGroup，埋下重复挂载隐患。
   if (spinClamp) {
-    const idx = lightGroup.children.indexOf(spinClamp);
-    if (idx >= 0) lightGroup.children.splice(idx, 1);
+    lightGroup.remove(spinClamp);
     spinClamp.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
     spinClamp = null;
   }
