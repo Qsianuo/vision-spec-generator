@@ -870,6 +870,11 @@ S1 最终收尾确认的三项口径，权威落点对照见 **`S1-最终收尾�
    **绝对量双层兜底（S1 最终收尾补齐）**：B 级 `then` 与 C 级分支共用同一套绝对量约束
    （`geometry` / `radiometry.*` / `optical.photometry.table` / `optical.polarization.extinction_ratio` 必须为 `null`），
    因此 B 级携带 A 级绝对量时**纯 Schema 层即拒绝**，与一致性层同口径。
+4. **SpectralCurve 的 B 级只允许相对量（P0 补齐）**：S1 **支持** B 级 SpectralCurve（A3 口径「相对类允许 B/C；T/QE 允许 A/B」，
+   且 `_reality_b` 已对该实体生效，不回退已有能力），但准入条件收紧为：`kind ∈ {relative_spd, filter_transmittance, sensor_qe}`、
+   `values.unit ∈ {relative, 1, e-/photon}`、`uncertainty.kind == "relative"`。绝对光谱辐照度 / 绝对光谱辐亮度 / 绝对不确定度必须 **A 级**
+   并带 `source.ref` + `instrument` + `cal_date` 标定溯源。该规则在 Schema（`allOf.if/then`）与一致性层（`B_LEVEL_RULES`）**双层同口径**；
+   `registry/data/spectral_curves.json` 保持**空集合**，不填入任何曲线。详见 `S1-最终收尾口径对照.md` §1.4。
 
 此外，该对照文件还钉死两项本轮设计口径：
 

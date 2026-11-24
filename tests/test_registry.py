@@ -10,6 +10,7 @@ import copy
 import dataclasses
 import importlib.util
 import io
+import json
 import sys
 import unittest
 from contextlib import redirect_stdout
@@ -37,6 +38,34 @@ SCHEMA_DIR = ROOT / "registry" / "schema"
 GEN_PATH = ROOT / "registry" / "_generated.py"
 
 TYPES = ["RS", "2BS", "HFS", "PHFS", "CO", "DS", "LPG", "TUG"]
+
+
+def _b_spectral_curve(kind="relative_spd", unit="relative", uncertainty_kind="relative",
+                      curve_id="FAKE-B-REL", with_approximation=True):
+    """构造一条**内存中的** B 级光谱曲线（只用于测试，绝不写入真源数据）。
+
+    默认是一张「合法 B 级相对 SPD」：kind=relative_spd / values.unit=relative /
+    uncertainty.kind=relative，且带齐 approximation.method + failure_boundary。
+    """
+    curve = {
+        "curve_id": curve_id,
+        "kind": kind,
+        "wavelength": {"unit": "nm", "range": [400, 700], "step_nm": 1.0, "samples_nm": None},
+        "values": {"unit": unit, "samples": [0.1, 0.5, 1.0]},
+        "source": {"reality_level": "B", "ref": None, "instrument": None, "cal_date": None},
+        "conditions": {
+            "geometry": {
+                "distance_mm": None, "angle_deg": None,
+                "area_mm2": None, "solid_angle_sr": None,
+            },
+            "temperature_K": 3000.0,
+            "wavelength_resolution_nm": 1.0,
+        },
+        "uncertainty": {"kind": uncertainty_kind, "value": 0.05, "coverage": 2.0},
+    }
+    if with_approximation:
+        curve["approximation"] = {"method": "相对 SPD 缩放", "failure_boundary": "禁外推"}
+    return curve
 
 
 def _load_gen_module():
@@ -491,6 +520,104 @@ class TestBLevelSchema(RegistryTestBase):
             self.assertNotIn("approximation", inst)
 
 
+# ── S1 最终收尾 P0：SpectralCurve 的 B 级规则（只允许相对量）──────────
+class TestSpectralCurveBLevel(RegistryTestBase):
+    """S1 **支持** B 级 SpectralCurve，但只允许相对量表达。
+
+    口径（Schema 与一致性层双层一致）：
+      - B 级必须提供 approximation.method + approximation.failure_boundary；
+      - B 级 kind 只允许 relative_spd / filter_transmittance / sensor_qe；
+      - B 级 values.unit 只允许 relative / 1 / e-/photon；
+      - B 级禁用绝对光谱辐照度、绝对光谱辐亮度（及其单位）；
+      - B 级禁用绝对不确定度（不得冒充 A 级标定）。
+    本轮只建立**准入规则**，真源 spectral_curves 保持空集合。
+    """
+
+    def _schema_errors(self, curve):
+        schema = self.schemas["spectral_curves"]
+        return validate_schema(curve, schema, schema)
+
+    def _reality_errors(self, curve):
+        data = self._mutated()
+        data["spectral_curves"] = [curve]
+        return validate_reality_levels(data)
+
+    def test_s1_supports_b_level_spectral_curve(self):
+        """合法 B 级曲线：三种相对量 kind 都要真实通过 Schema 与一致性校验。"""
+        for kind, unit in (("relative_spd", "relative"),
+                           ("filter_transmittance", "1"),
+                           ("sensor_qe", "e-/photon")):
+            with self.subTest(kind=kind):
+                curve = _b_spectral_curve(kind=kind, unit=unit)
+                self.assertEqual(self._schema_errors(curve), [], kind)
+                self.assertEqual(self._reality_errors(curve), [], kind)
+
+    def test_b_level_curve_requires_approximation(self):
+        """缺 approximation / method / failure_boundary 必须失败（两层都拦）。"""
+        cases = (
+            ("缺整个 approximation", lambda c: c.pop("approximation")),
+            ("缺 method", lambda c: c["approximation"].pop("method")),
+            ("缺 failure_boundary", lambda c: c["approximation"].pop("failure_boundary")),
+        )
+        for name, mutate in cases:
+            with self.subTest(case=name):
+                curve = _b_spectral_curve()
+                mutate(curve)
+                self.assertTrue(self._schema_errors(curve), f"{name}: Schema 层未拦截")
+                self.assertTrue(self._reality_errors(curve), f"{name}: 一致性层未拦截")
+
+    def test_b_level_curve_rejects_absolute_kind_and_unit(self):
+        """B 级禁用绝对光谱 kind 与绝对光谱单位（两层都拦）。"""
+        cases = (
+            ("绝对光谱辐照度 kind", "kind", "absolute_spectral_irradiance"),
+            ("绝对光谱辐亮度 kind", "kind", "absolute_spectral_radiance"),
+            ("绝对光谱辐照度单位", "values.unit", "W*m^-2*nm^-1"),
+            ("绝对光谱辐亮度单位", "values.unit", "W*sr^-1*m^-2*nm^-1"),
+        )
+        for name, where, value in cases:
+            with self.subTest(case=name):
+                curve = _b_spectral_curve()
+                if where == "kind":
+                    curve["kind"] = value
+                else:
+                    curve["values"]["unit"] = value
+                self.assertTrue(self._schema_errors(curve), f"{name}: Schema 层未拦截")
+                self.assertTrue(self._reality_errors(curve), f"{name}: 一致性层未拦截")
+
+    def test_b_level_curve_rejects_absolute_uncertainty(self):
+        """B 级不得用绝对不确定度冒充 A 级标定（两层都拦）。"""
+        curve = _b_spectral_curve(uncertainty_kind="absolute")
+        self.assertTrue(self._schema_errors(curve), "Schema 层未拦截绝对不确定度")
+        errs = self._reality_errors(curve)
+        self.assertTrue(any("绝对不确定度" in e for e in errs), errs)
+
+    def test_b_level_curve_requires_kind_unit_uncertainty(self):
+        """B 级曲线必须声明 kind / values.unit / uncertainty.kind（缺一即失败）。"""
+        for where in ("kind", "values", "uncertainty"):
+            with self.subTest(missing=where):
+                curve = _b_spectral_curve()
+                curve.pop(where)
+                self.assertTrue(self._schema_errors(curve), f"缺 {where}: Schema 层未拦截")
+                self.assertTrue(self._reality_errors(curve), f"缺 {where}: 一致性层未拦截")
+
+    def test_a_level_curve_unaffected_by_b_rules(self):
+        """A 级绝对曲线不得被 B 级分支误伤。"""
+        curve = _b_spectral_curve(kind="absolute_spectral_irradiance",
+                                  unit="W*m^-2*nm^-1", uncertainty_kind="absolute")
+        curve["source"] = {"reality_level": "A", "ref": "DS-001",
+                           "instrument": "X", "cal_date": "2026-01-01"}
+        curve["approximation"] = None
+        self.assertEqual(self._schema_errors(curve), [])
+        self.assertEqual(self._reality_errors(curve), [])
+
+    def test_repo_spectral_curves_still_empty(self):
+        """真源 spectral_curves 必须保持空集合，不得填入假光谱数据。"""
+        self.assertEqual(self.data["spectral_curves"], [])
+        raw = json.loads((DATA_DIR / "spectral_curves.json").read_text(encoding="utf-8"))
+        self.assertEqual(raw["spectral_curves"], [])
+        self.assertEqual(raw["schema_version"], self.data["schema_version"])
+
+
 # ── S1 收尾第 2 项：A/B/C 真实性约束四实体统一 ─────────────────────
 class TestRealityLevels(RegistryTestBase):
     def test_c_level_types_models_instances_all_pass(self):
@@ -540,10 +667,7 @@ class TestRealityLevels(RegistryTestBase):
         data["lab_instances"][0]["approximation"] = {
             "method": "结构估算", "failure_boundary": "h>120mm 失效",
         }
-        data["spectral_curves"] = [{
-            "curve_id": "FAKE-B", "source": {"reality_level": "B"},
-            "approximation": {"method": "相对 SPD 缩放", "failure_boundary": "禁外推"},
-        }]
+        data["spectral_curves"] = [_b_spectral_curve()]
         self.assertEqual(validate_reality_levels(data), [])
         # 反例 1：Model 缺 failure_boundary
         bad1 = copy.deepcopy(data)

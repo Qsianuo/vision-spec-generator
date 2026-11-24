@@ -90,6 +90,42 @@
       ]
     }
   },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "source": {
+            "properties": { "reality_level": { "const": "B" } },
+            "required": ["reality_level"]
+          }
+        },
+        "required": ["source"]
+      },
+      "then": {
+        "required": ["approximation"],
+        "properties": {
+          "approximation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["method", "failure_boundary"],
+            "properties": {
+              "method": { "type": "string", "minLength": 1 },
+              "failure_boundary": { "type": "string", "minLength": 1 }
+            }
+          },
+          "kind": { "enum": ["relative_spd", "filter_transmittance", "sensor_qe"] },
+          "values": {
+            "properties": {
+              "unit": { "enum": ["relative", "1", "e-/photon"] }
+            }
+          },
+          "uncertainty": {
+            "properties": { "kind": { "const": "relative" } }
+          }
+        }
+      }
+    }
+  ],
   "definitions": {
     "range_pair": {
       "type": "array",

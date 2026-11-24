@@ -242,20 +242,104 @@ def _reality_c(entity: dict, label: str) -> list[str]:
     return errors
 
 
-def _reality_b(entity: dict, label: str) -> list[str]:
-    """B（工程近似）：近似方法与失效边界齐备，且不得携带 A 级绝对量字段。"""
+# B 级专属规则（按实体类型定义）。
+# 关键口径：SpectralCurve 的 B 级**只允许相对量表达**——绝对光谱辐照度 / 绝对光谱辐亮度 /
+# 绝对不确定度必须 A 级并带标定溯源，B 级不得用它们冒充。
+B_LEVEL_RULES: dict[str, dict] = {
+    "light_types": {
+        "applicable": False,
+        "scope": "分类学实体恒为 C，B 级不适用",
+        "s1_status": "不适用",
+    },
+    "light_models": {
+        "applicable": True,
+        "forbidden_absolute_paths": ABSOLUTE_NULL_PATHS,
+        "scope": "型号级：近似方法 + 失效边界齐备；绝对光学量与厂商身份字段一律不得携带",
+        "s1_status": "S1 已实现",
+    },
+    "lab_instances": {
+        "applicable": True,
+        "forbidden_absolute_paths": ABSOLUTE_NULL_PATHS,
+        "scope": "实例级：近似方法 + 失效边界齐备；绝对光学量与厂商身份字段一律不得携带",
+        "s1_status": "S1 已实现",
+    },
+    "spectral_curves": {
+        "applicable": True,
+        # B 级允许的三类曲线：相对 SPD / 滤光片透过率 / 传感器 QE
+        "allowed_kinds": ("relative_spd", "filter_transmittance", "sensor_qe"),
+        "allowed_units": ("relative", "1", "e-/photon"),
+        # 绝对光谱辐照度 / 绝对光谱辐亮度：B 级禁用
+        "forbidden_absolute_kinds": (
+            "absolute_spectral_irradiance",
+            "absolute_spectral_radiance",
+        ),
+        # 绝对光谱单位（W*m^-2*nm^-1 / W*sr^-1*m^-2*nm^-1）：B 级禁用
+        "forbidden_absolute_units": (
+            "W*m^-2*nm^-1",
+            "W*sr^-1*m^-2*nm^-1",
+        ),
+        # 绝对不确定度：B 级禁用（不得冒充 A 级标定）
+        "forbidden_uncertainty_kinds": ("absolute",),
+        "required_fields": ("kind", "values.unit", "uncertainty.kind"),
+        "scope": (
+            "曲线级：B 级只允许相对量表达。绝对光谱辐照度 / 绝对光谱辐亮度 / "
+            "绝对不确定度必须 A 级并带标定溯源（source.ref + instrument + cal_date）"
+        ),
+        "s1_status": "S1 已实现准入规则（数据集仍为空集，不填入任何曲线）",
+    },
+}
+
+
+def _spectral_curve_b_errors(entity: dict, label: str, rule: dict) -> list[str]:
+    """SpectralCurve 的 B 级专属规则：只允许相对量。
+
+    与 `spectral_curve.schema.json` 的 B 级 `allOf.if/then` 同口径：
+    Schema 用 enum/const 收紧（kind / values.unit / uncertainty.kind），
+    这里用禁止清单再拦一次，两层结论一致。
+    """
+    if not rule.get("allowed_kinds"):
+        return []
+    errors: list[str] = []
+    kind = get_path(entity, "kind")
+    unit = get_path(entity, "values.unit")
+    unc_kind = get_path(entity, "uncertainty.kind")
+    # 必填：缺失时 Schema 层会报「缺少必填字段」，这里也报，避免只跑一致性层时漏过
+    for name, value in (("kind", kind), ("values.unit", unit), ("uncertainty.kind", unc_kind)):
+        if value is None:
+            errors.append(f"{label} B 级需 {name}")
+    if kind is not None and kind in rule["forbidden_absolute_kinds"]:
+        errors.append(f"{label} B 级不得使用绝对光谱 kind {kind}（绝对光谱必须 A 级）")
+    if unit is not None and unit in rule["forbidden_absolute_units"]:
+        errors.append(f"{label} B 级不得使用绝对光谱单位 {unit}（绝对光谱单位必须 A 级）")
+    if unc_kind is not None and unc_kind in rule["forbidden_uncertainty_kinds"]:
+        errors.append(
+            f"{label} B 级不得使用绝对不确定度 {unc_kind}（绝对不确定度冒充 A 级标定）"
+        )
+    return errors
+
+
+def _reality_b(entity: dict, label: str, group: str) -> list[str]:
+    """B（工程近似）：按实体类型分派专属规则。
+
+    通用：approximation.method + approximation.failure_boundary 齐备。
+    型号级 / 实例级：不得携带 A 级绝对量字段与型号身份字段。
+    曲线级（SpectralCurve）：kind / values.unit / uncertainty.kind 必填，
+    且不得为绝对光谱 kind、绝对光谱单位或绝对不确定度。
+    """
     errors: list[str] = []
     approximation = get_path(entity, "approximation") or {}
     if not isinstance(approximation, dict) or not approximation.get("method"):
         errors.append(f"{label} B 级需 approximation.method")
     if not isinstance(approximation, dict) or not approximation.get("failure_boundary"):
         errors.append(f"{label} B 级需 approximation.failure_boundary")
-    for dotted in ABSOLUTE_NULL_PATHS:
+    rule = B_LEVEL_RULES.get(group, {})
+    for dotted in rule.get("forbidden_absolute_paths", ()):
         if get_path(entity, dotted) is not None:
             errors.append(f"{label} B 级不得携带 A 级绝对量字段 {dotted}")
     for field in IDENTITY_FIELDS:
         if get_path(entity, field) is not None:
             errors.append(f"{label} B 级不得携带型号身份字段 {field}")
+    errors.extend(_spectral_curve_b_errors(entity, label, rule))
     return errors
 
 
@@ -319,6 +403,8 @@ def validate_reality_levels(data: dict) -> list[str]:
       A 真实可标定 —— 按 A_LEVEL_EVIDENCE_RULES 按实体类型分派专属证据，
                       不得有未说明的估计值（不得携带 approximation）；
       B 工程近似   —— approximation.method + failure_boundary，且不得携带 A 级绝对量；
+                      按 B_LEVEL_RULES 分派实体专属规则（SpectralCurve 的 B 级
+                      只允许相对量：禁绝对光谱 kind / 绝对光谱单位 / 绝对不确定度）；
       C 结构示意   —— ABSOLUTE_NULL_PATHS 全 null，型号身份字段全 null；
       未知等级     —— 报错。
     """
@@ -338,7 +424,7 @@ def validate_reality_levels(data: dict) -> list[str]:
             elif level == "C":
                 errors.extend(_reality_c(entity, label))
             elif level == "B":
-                errors.extend(_reality_b(entity, label))
+                errors.extend(_reality_b(entity, label, group))
             else:
                 errors.extend(_reality_a(entity, label, group))
     return errors
