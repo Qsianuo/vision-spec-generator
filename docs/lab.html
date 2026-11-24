@@ -852,16 +852,33 @@ function buildBracket() {
     const Lbar = -2 * mz;                          // 灯体长度：mz 恒为 -L/2，不重复写长度公式
     const zC = mz + 0.30;                          // 抱箍中心（后缘内侧 0.30）
     const zB = Math.min(zC + 0.42 * Lbar, -0.45); // 斜撑第二接触点：夹持跨度 ≥ 30% 灯长
-    // ① 固定端：回转支承环。悬臂末端恒压在环上；环内孔留出光轴。
+    // ① 固定坐标系：悬臂末端 → 固定立板 → 回转支承外圈。外圈是完整圆环，
+    //    内孔留出光轴 —— 竖轴不在 z≈0 处立实体柱，不压视野柱 x∈[-0.35,0.35]。
+    //    这一支留在 bracket 里，方位角变化时完全不动。
     const ringR = -armEnd;
+    const ringY = lightY + top + 0.06;
+    boxAt(1.10, 0.52, 0.12, MAT.dark, 0, ringY - 0.04, armEnd - 0.10, bracket);
     const ring = new T.Mesh(new T.TorusGeometry(ringR, 0.055, 10, 72), MAT.rail);
     ring.rotation.x = Math.PI / 2;
-    ring.position.set(0, lightY + top + 0.06, 0);
+    ring.position.set(0, ringY, 0);
     ring.castShadow = true;
     bracket.add(ring);
-    // ② 旋转端：与灯体同转的四面抱箍 + 斜撑 + 锁紧旋钮。
+    // ② 旋转坐标系：轴承座内圈 + 横担 + 四面抱箍 + 斜撑 + 锁紧旋钮。
+    //    整支挂在 lightGroup 下，只有这一支随 #sAzim 转；固定立板/外圈不转，
+    //    两级之间是同轴轴承关系，不存在「给两个组各赋一次同样角度」的坐标不同步。
     spinClamp = new T.Group();
     lightGroup.add(spinClamp);
+    const seat = new T.Mesh(new T.TorusGeometry(ringR + 0.06, 0.075, 10, 72), MAT.knob);
+    seat.rotation.x = Math.PI / 2;
+    seat.position.set(0, top + 0.06, 0);
+    seat.castShadow = true;
+    seat.userData.p0bearing = true;
+    spinClamp.add(seat);
+    for (let i = 0; i < 8; i++) {
+      const a = i / 8 * Math.PI * 2;
+      cylAt(0.055, 0.06, MAT.bolt, Math.cos(a) * (ringR + 0.06), top + 0.16,
+            Math.sin(a) * (ringR + 0.06), 'y', spinClamp);
+    }
     const tag = (mesh, role) => { mesh.userData.p0clamp = role; return mesh; };
     // 顶板 = 横担：横跨两条灯并搭在回转环上；底面压入灯体顶面 0.02，
     // 既保证三轴交叠 > 0.005，又无可见空档（旧版是 0.23 透背景的缝）。
@@ -1209,17 +1226,19 @@ function buildLightModel(geo) {
       new T.SphereGeometry(R - 0.04, 48, 26, 0, Math.PI * 2, holeT, Math.PI / 2 - holeT),
       new T.MeshStandardMaterial({ color: 0xf4f8f8, emissive: col.clone(), emissiveIntensity: 0.42,
         roughness: 0.94, metalness: 0, transparent: true, opacity: 0.62, side: T.DoubleSide }));
-    g.add(inner); softEmissives.push(inner.material); inner.material.userData.gain = 0.5;
+    // 内壁 = 受控的漫反射发光面：开关 / 亮度 / 色温统一由 updatePower 驱动。
+    g.add(inner); softEmissives.push(inner.material); inner.material.userData.gain = 0.75;
     // 顶部镜头孔加强圈 + 底部裙边
     const ring = new T.Mesh(new T.TorusGeometry(holeR, 0.05, 12, 48), MAT.body);
     ring.rotation.x = Math.PI / 2; ring.position.y = holeY; g.add(ring);
     const skirt = new T.Mesh(new T.TorusGeometry(R, 0.035, 10, 64), MAT.body);
     skirt.rotation.x = Math.PI / 2; g.add(skirt);
-    // 灯珠沿底部内圈向上打亮腔壁——这是真实圆顶光的反射路径，保留不动。
-    // P0-2：旧版只有这 6 盏朝上的 spot，渲染器不做 GI，光全打在腔壁上，
-    // 工件拿不到任何直射 → 开/关小窗 Δ 只有 0.4 灰阶。这里补一组「内腔二次漫射」：
-    // 从罩壁上半圈朝罩内工件打宽角软光，模拟白色内衬的再辐射。
-    // 内衬自发光按 P0-1 在关灯时归零，于是「灯具发光」与「环境反射」彻底分开。
+    // 圆顶光的真实链路是「灯珠 → 腔内漫反射 → 工件」，不是灯珠直接照工件。
+    // 本渲染器没有光线追迹 / GI，这里明确做工程近似仿真（不宣称真实多次反射）：
+    //   ① 灯珠与其 spot 只朝上打亮白色内壁（下方那组保持原方向，不反转）；
+    //   ② 内壁由受控自发光材质表达「被照亮的漫反射面」；
+    //   ③ 用一盏柔和、无阴影的向下平行光 + 半球补光，近似内壁再辐射到工件。
+    // 若把灯珠整体反转朝下，会在工件上留下几处明显光斑，反而不像无影圆顶光。
     for (let i = 0; i < 18; i++) {
       const a = i / 18 * Math.PI * 2;
       const p = new T.Vector3(Math.cos(a) * (R - 0.14), 0.06, Math.sin(a) * (R - 0.14));
@@ -1227,15 +1246,14 @@ function buildLightModel(geo) {
       addEmitter(p, { dir0, half: 0.44 });
       if (i % 3 === 0) addSpot(p, { dir0, half: 0.92, w: 0.28 });
     }
-    // 二次漫射灯：位置在上半腔（避开镜头孔与光轴），方向精确指向罩内工件。
-    const aimY = -S.h / U + 0.35;               // 工件中心在灯组局部坐标里的高度
-    const nBounce = 8;
-    for (let i = 0; i < nBounce; i++) {
-      const a = (i + 0.5) / nBounce * Math.PI * 2;
-      const p = new T.Vector3(Math.cos(a) * R * 0.58, holeY * 0.72, Math.sin(a) * R * 0.58);
-      const dir0 = new T.Vector3(-p.x, aimY - p.y, -p.z).normalize();
-      addSpot(p, { dir0, half: 0.78, w: 0.5 });
-    }
+    // ③ 内壁漫反射的工程近似回照：宽柔、无阴影，不产生离散光斑。
+    const dl = new T.DirectionalLight(0xffffff, 0);
+    const tg = new T.Object3D(); tg.position.set(0, -1, 0);
+    lightGroup.add(dl); lightGroup.add(tg);
+    dl.position.set(0, 0.35, 0); dl.target = tg;
+    dl.castShadow = false;
+    dl.userData.gain = 2.5;                     // 单独放大回照，不带入其它灯型
+    dirLight = dl;
     const h = new T.HemisphereLight(0xffffff, 0x0a0d0f, 0);
     lightGroup.add(h); hemi = h;
     volSpec = { kind: 'curtain', rTop: R * 0.96, alpha: 0.13 };
@@ -1425,7 +1443,8 @@ function updatePower() {
   }
   if (dirLight) {
     dirLight.color.copy(useCol);
-    dirLight.intensity = b * 0.82;
+    // DS 用 dirLight 做内壁漫反射回照，gain 只在该灯型上放大；其它灯型仍为 1。
+    dirLight.intensity = b * 0.82 * (dirLight.userData.gain === undefined ? 1 : dirLight.userData.gain);
     dirLight.visible = S.on;
   }
   if (hemi) {
