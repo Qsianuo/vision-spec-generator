@@ -709,6 +709,14 @@ function cylAt(r, h, mat, x, y, z, axis, parent) {
   return m;
 }
 function buildBracket() {
+  // 旋转抱箍组挂在 lightGroup 下：重建前先摘掉旧的，避免切灯型/切台面后残留重叠件。
+  // 用 splice 与 clearGroup 保持同一套移除语义（three.js 的 remove 对已 pop 的 child 无效）。
+  if (spinClamp) {
+    const idx = lightGroup.children.indexOf(spinClamp);
+    if (idx >= 0) lightGroup.children.splice(idx, 1);
+    spinClamp.traverse((o) => { if (o.geometry) o.geometry.dispose(); });
+    spinClamp = null;
+  }
   clearGroup(bracket);
   if (!S.hardware) return;
 
@@ -831,20 +839,47 @@ function buildBracket() {
   } else {
   const mz = (lightDim && lightDim.mz !== undefined) ? lightDim.mz : -rad;
   const top = (lightDim && lightDim.top !== undefined) ? lightDim.top : 0.25;
-  const armY = lightY + top + 0.34;                 // 横臂在灯体上方
-  const clampY = lightY + Math.min(top * 0.5, 0.24); // 夹座咬在灯体后缘中下部
+  // P0-4：双条形光用环形回转支承 —— 横臂压在转环上，转环是完整圆环（旋转对称），
+  // 竖轴在光轴但环体在半径 ringR 上，不落在 z≈0，不压视野柱 x∈[-0.35,0.35]。
+  // 夹持件建在 lightGroup 的局部坐标系里，随方位角与灯体同转 → 任意 azim 都咬合。
+  const armY = lightY + top + (dual ? 0.20 : 0.34);  // 横臂在灯体上方
+  const clampY = lightY + Math.min(top * 0.5, 0.24); // 非 dual 灯型的夹座高度
   const dropLen = Math.max(armY - clampY, 0.2);
   const armEnd = mz - 0.06;
   slider(armY, armEnd, 0.30, 0.24, 0);
   const dropH = armY - clampY;
   if (dual) {
-    // 两条灯管分列 x = ±B：横担 + 两根刚性立柱 + 两个夹座
-    boxAt(dual * 2 + 0.42, 0.22, 0.24, MAT.rail, 0, armY, armEnd + 0.10, bracket);
+    const Lbar = -2 * mz;                          // 灯体长度：mz 恒为 -L/2，不重复写长度公式
+    const zC = mz + 0.30;                          // 抱箍中心（后缘内侧 0.30）
+    const zB = Math.min(zC + 0.42 * Lbar, -0.45); // 斜撑第二接触点：夹持跨度 ≥ 30% 灯长
+    // ① 固定端：回转支承环。悬臂末端恒压在环上；环内孔留出光轴。
+    const ringR = -armEnd;
+    const ring = new T.Mesh(new T.TorusGeometry(ringR, 0.055, 10, 72), MAT.rail);
+    ring.rotation.x = Math.PI / 2;
+    ring.position.set(0, lightY + top + 0.06, 0);
+    ring.castShadow = true;
+    bracket.add(ring);
+    // ② 旋转端：与灯体同转的四面抱箍 + 斜撑 + 锁紧旋钮。
+    spinClamp = new T.Group();
+    lightGroup.add(spinClamp);
+    const tag = (mesh, role) => { mesh.userData.p0clamp = role; return mesh; };
+    // 顶板 = 横担：横跨两条灯并搭在回转环上；底面压入灯体顶面 0.02，
+    // 既保证三轴交叠 > 0.005，又无可见空档（旧版是 0.23 透背景的缝）。
+    tag(boxAt(dual * 2 + 0.42, 0.22, 0.36, MAT.rail, 0, top + 0.09, zC, spinClamp), 'top');
     for (const sx of [-1, 1]) {
-      boxAt(0.24, dropH, 0.24, MAT.rail, sx * dual, armY - dropH / 2, mz + 0.02, bracket);
-      boxAt(0.46, 0.42, 0.30, MAT.dark, sx * dual, clampY, mz + 0.06, bracket);
+      // 托底：顶面压入灯体底面 0.01
+      tag(boxAt(0.60, 0.10, 0.36, MAT.dark, sx * dual, -0.04, zC, spinClamp), 'base');
+      // 两侧板：内侧面咬入灯体侧面 0.01（灯体半宽 0.17）
       for (const s2 of [-1, 1])
-        boxAt(0.08, 0.28, 0.24, MAT.rail, sx * dual + s2 * 0.21, clampY - 0.10, mz + 0.06, bracket);
+        tag(boxAt(0.10, 0.44, 0.36, MAT.rail, sx * (dual + s2 * 0.21), top / 2, zC, spinClamp), 'side');
+      // 斜撑：第二接触点，从横担上表面斜落到灯体顶面 zB，消灭纯悬臂观感
+      const brace = rod(new T.Vector3(sx * dual, top + 0.22, zC + 0.10),
+                        new T.Vector3(sx * dual, top, zB), 0.055, MAT.rail);
+      spinClamp.add(tag(brace, 'brace'));
+      // 锁紧旋钮 + 手拧螺栓：螺杆穿过顶板压在灯体上，读作可调抱箍，不是焊死。
+      // 高度取 0.42/0.52，使旋钮/螺栓与灯体、顶板三轴都 > 0.005 交叠。
+      tag(cylAt(0.10, 0.42, MAT.knob, sx * dual, top + 0.11, zC, 'y', spinClamp), 'knob');
+      tag(cylAt(0.045, 0.52, MAT.bolt, sx * dual, top + 0.17, zC, 'y', spinClamp), 'bolt');
     }
   } else {
     boxAt(0.24, dropH, 0.24, MAT.rail, 0, armY - dropH / 2, mz + 0.02, bracket);
@@ -920,6 +955,10 @@ const volumeGroup = new T.Group();
 const lightGroup = new T.Group();
 lightGroup.add(volumeGroup);
 scene.add(lightGroup);
+
+// P0-4：2BS 的旋转抱箍组。挂在 lightGroup 下，与灯体同处一个旋转坐标系，
+// 于是 #sAzim 任意值时夹持件与灯体始终咬合；不锁角、不删方位角功能。
+let spinClamp = null;
 
 let lightGeo = null;
 let lightDim = null;
@@ -1083,7 +1122,12 @@ function buildLightModel(geo) {
     frame.position.y = BH / 2; frame.castShadow = true; frame.receiveShadow = true; g.add(frame);
     // 顶面发光面朝上（+Y）
     const faceMat = emitMat.clone();
-    faceMat.emissiveIntensity = 1.25;
+    // P0-1：这块面是背光位唯一真正朝上的发光面。旧版只 clone 后写死 1.25，
+    // 从未登记进 emissives —— updatePower() 每帧只刷 emissives/softEmissives，
+    // 于是关灯后它依旧全亮，改色温/滤色片也作用不到它。
+    // gain 只表达「面板比侧边 LED 更亮」的相对关系，绝对亮度仍由 updatePower 统一算。
+    faceMat.userData.gain = 1.25;
+    emissives.push(faceMat);
     const face = new T.Mesh(new T.PlaneGeometry(PW - 0.12, PD - 0.12), faceMat);
     face.rotation.x = -Math.PI / 2; face.position.y = BH + 0.004; g.add(face);
     const diff = new T.Mesh(new T.PlaneGeometry(PW - 0.07, PD - 0.07),
@@ -1171,13 +1215,26 @@ function buildLightModel(geo) {
     ring.rotation.x = Math.PI / 2; ring.position.y = holeY; g.add(ring);
     const skirt = new T.Mesh(new T.TorusGeometry(R, 0.035, 10, 64), MAT.body);
     skirt.rotation.x = Math.PI / 2; g.add(skirt);
-    // 灯珠沿底部内圈向上打，经腔体多次反射后从顶部均匀落下
+    // 灯珠沿底部内圈向上打亮腔壁——这是真实圆顶光的反射路径，保留不动。
+    // P0-2：旧版只有这 6 盏朝上的 spot，渲染器不做 GI，光全打在腔壁上，
+    // 工件拿不到任何直射 → 开/关小窗 Δ 只有 0.4 灰阶。这里补一组「内腔二次漫射」：
+    // 从罩壁上半圈朝罩内工件打宽角软光，模拟白色内衬的再辐射。
+    // 内衬自发光按 P0-1 在关灯时归零，于是「灯具发光」与「环境反射」彻底分开。
     for (let i = 0; i < 18; i++) {
       const a = i / 18 * Math.PI * 2;
       const p = new T.Vector3(Math.cos(a) * (R - 0.14), 0.06, Math.sin(a) * (R - 0.14));
       const dir0 = new T.Vector3(-Math.cos(a) * 0.30, 1, -Math.sin(a) * 0.30).normalize();
       addEmitter(p, { dir0, half: 0.44 });
       if (i % 3 === 0) addSpot(p, { dir0, half: 0.92, w: 0.28 });
+    }
+    // 二次漫射灯：位置在上半腔（避开镜头孔与光轴），方向精确指向罩内工件。
+    const aimY = -S.h / U + 0.35;               // 工件中心在灯组局部坐标里的高度
+    const nBounce = 8;
+    for (let i = 0; i < nBounce; i++) {
+      const a = (i + 0.5) / nBounce * Math.PI * 2;
+      const p = new T.Vector3(Math.cos(a) * R * 0.58, holeY * 0.72, Math.sin(a) * R * 0.58);
+      const dir0 = new T.Vector3(-p.x, aimY - p.y, -p.z).normalize();
+      addSpot(p, { dir0, half: 0.78, w: 0.5 });
     }
     const h = new T.HemisphereLight(0xffffff, 0x0a0d0f, 0);
     lightGroup.add(h); hemi = h;
@@ -1374,18 +1431,21 @@ function updatePower() {
   if (hemi) {
     hemi.color.copy(useCol);
     hemi.groundColor.setHex(0x0a0d0f);
-    hemi.intensity = b * 0.58;
+    hemi.intensity = b * 0.85;   // DS 腔体漫射补光：与二次漫射 spot 一起把工件从「几乎无直射」拉起来
     hemi.visible = S.on;
   }
   for (const m of emissives) {
     m.emissive.copy(col);
-    m.emissiveIntensity = S.on ? 0.5 + 2.8 * Math.pow(S.bright / 100, 1.2) : 0.02;
+    // 自发光是加色项：关灯必须真正归零。旧版 0.02 经 ACES+sRGB 后仍约 16% 灰，
+    // 关灯态在相机里读出来「还在亮」。gain 只调相对亮度，不改开关语义。
+    m.emissiveIntensity = (S.on ? 0.5 + 2.8 * Math.pow(S.bright / 100, 1.2) : 0)
+      * (m.userData.gain === undefined ? 1 : m.userData.gain);
   }
   for (const m of softEmissives) {
     m.emissive.copy(col);
     m.emissiveIntensity = S.on
       ? (0.08 + 0.42 * Math.pow(S.bright / 100, 1.2)) * (m.userData.gain === undefined ? 1 : m.userData.gain)
-      : 0.01;
+      : 0;
   }
   for (const v of volumes) {
     v.mat.uniforms.uColor.value.copy(useCol);
@@ -1590,22 +1650,45 @@ function drawInset() {
   volumeGroup.visible = false;
   fovFrame.visible = false;
 
-  renderer.setScissorTest(true);
-  renderer.setViewport(x, y, w, h);
-  renderer.setScissor(x, y, w, h);
-  renderer.setClearColor(0x030506, 1);
-  renderer.clear(true, true, true);
+  // P0-3：小窗是「相机实拍」，必须与操作员用的造型光、与主视图视角彻底解耦。
+  // updateFill() 会把 environmentIntensity / rimFill 按 rig/macro 改成两套值，
+  // 旧版小窗直接吃这套全局量 → 同一光源切一次视角，画面漂移 31.8 灰阶。
+  // 这里临时固定五个量，finally 保证异常路径也完整还原，不污染主视图。
   const oldExpo = renderer.toneMappingExposure;
-  renderer.toneMappingExposure = S.exposure * 0.86;
-  renderer.autoClear = false;
-  renderer.render(scene, camCam);
-  renderer.autoClear = true;
-  renderer.toneMappingExposure = oldExpo;
-  renderer.setScissorTest(false);
-  renderer.setViewport(0, 0, cr.width, cr.height);
-
-  volumeGroup.visible = vVis;
-  fovFrame.visible = S.fovBox;
+  const oldEnv = scene.environmentIntensity;
+  const oldRim = rimFill.intensity;
+  const oldRim2 = rimFill2.intensity;
+  const oldPartEnv = MAT.part.envMapIntensity;
+  try {
+    const envGain = S.on ? 0.15 + 0.85 * Math.pow(S.bright / 100, 1.5) : 0.02;
+    // 环境基底必须是常量：updateFill() 已把 oldEnv 按 rig/macro 改成 0.62/0.30，
+    // 若直接 oldEnv * envGain，会把 2:1 的视角漂移原样带进小窗（实测关灯差 12.3 灰阶 > 2）。
+    // 0.30 取场景初始 environmentIntensity（= 特写基准），oldEnv 仍在 finally 中完整还原。
+    scene.environmentIntensity = 0.30 * envGain;
+    // 造型光是给操作员在暗场看清黑色铝型材的人造光，不属于打光，不该进相机画面。
+    rimFill.intensity = 0;
+    rimFill2.intensity = 0;
+    MAT.part.envMapIntensity = 0.35;
+    renderer.toneMappingExposure = S.exposure * 0.86;   // 本批不改 0.86 增益
+    renderer.setScissorTest(true);
+    renderer.setViewport(x, y, w, h);
+    renderer.setScissor(x, y, w, h);
+    renderer.setClearColor(0x030506, 1);
+    renderer.clear(true, true, true);
+    renderer.autoClear = false;
+    renderer.render(scene, camCam);
+  } finally {
+    renderer.autoClear = true;
+    renderer.toneMappingExposure = oldExpo;
+    scene.environmentIntensity = oldEnv;
+    rimFill.intensity = oldRim;
+    rimFill2.intensity = oldRim2;
+    MAT.part.envMapIntensity = oldPartEnv;
+    renderer.setScissorTest(false);
+    renderer.setViewport(0, 0, cr.width, cr.height);
+    volumeGroup.visible = vVis;
+    fovFrame.visible = S.fovBox;
+  }
 }
 
 /* ── 渲染循环 ─────────────────────────────────────────────── */
