@@ -1,0 +1,117 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "registry/schema/light_model.schema.json",
+  "title": "LightModel",
+  "description": "真实产品型号；C 级占位用 UNVERIFIED::<type_id>，绝对光学量强制为 null",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "model_id", "type_id", "vendor", "model_name", "revision", "datasheet_ref",
+    "reality_level", "geometry", "emitting_surface", "optical", "radiometry", "spectral"
+  ],
+  "properties": {
+    "model_id": { "type": "string", "pattern": "^[A-Za-z0-9:_/.+-]+$", "minLength": 1 },
+    "type_id": { "type": "string", "pattern": "^[A-Za-z0-9]+$" },
+    "vendor": { "type": ["string", "null"] },
+    "model_name": { "type": ["string", "null"] },
+    "revision": { "type": ["string", "null"] },
+    "datasheet_ref": { "type": ["string", "null"] },
+    "reality_level": { "type": "string", "enum": ["A", "B", "C"] },
+    "geometry": { "type": ["object", "null"] },
+    "emitting_surface": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["normal"],
+      "properties": {
+        "normal": {
+          "type": "array", "minItems": 3, "maxItems": 3,
+          "items": { "type": "number", "minimum": -1, "maximum": 1 }
+        }
+      }
+    },
+    "optical": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["photometry", "polarization"],
+      "properties": {
+        "photometry": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["kind", "half_angle_deg", "table"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["lambertian", "directional", "measured_table"] },
+            "half_angle_deg": { "type": ["number", "null"], "minimum": 0, "maximum": 90 },
+            "table": { "type": ["array", "null"] }
+          }
+        },
+        "polarization": {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["enabled", "extinction_ratio"],
+          "properties": {
+            "enabled": { "type": "boolean" },
+            "extinction_ratio": { "type": ["number", "null"], "minimum": 1 }
+          }
+        }
+      }
+    },
+    "radiometry": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["flux_lm", "radiance", "illuminance_lux", "calibration"],
+      "properties": {
+        "flux_lm": { "type": ["number", "null"], "minimum": 0 },
+        "radiance": { "type": ["number", "null"], "minimum": 0 },
+        "illuminance_lux": { "type": ["number", "null"], "minimum": 0 },
+        "calibration": { "type": ["object", "null"] }
+      }
+    },
+    "spectral": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["curve_refs"],
+      "properties": {
+        "curve_refs": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "evidence": {
+      "type": "object",
+      "additionalProperties": false,
+      "properties": {
+        "refs": { "type": "array", "items": { "type": "string" } },
+        "unverified": { "type": "array", "items": { "type": "string" } }
+      }
+    },
+    "field_status": { "type": "object" },
+    "warnings": { "type": "array", "items": { "type": "string" } }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "reality_level": { "const": "C" } }, "required": ["reality_level"] },
+      "then": {
+        "properties": {
+          "geometry": { "const": null },
+          "radiometry": {
+            "properties": {
+              "flux_lm": { "const": null },
+              "radiance": { "const": null },
+              "illuminance_lux": { "const": null },
+              "calibration": { "const": null }
+            }
+          }
+        }
+      }
+    },
+    {
+      "if": { "properties": { "reality_level": { "const": "A" } }, "required": ["reality_level"] },
+      "then": {
+        "properties": {
+          "vendor": { "type": "string" },
+          "model_name": { "type": "string" },
+          "revision": { "type": "string" },
+          "datasheet_ref": { "type": "string" }
+        }
+      }
+    }
+  ]
+}

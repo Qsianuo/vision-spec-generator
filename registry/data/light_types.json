@@ -1,0 +1,141 @@
+{
+  "schema_version": "0.7.0-s1",
+  "light_types": [
+    {
+      "type_id": "RS",
+      "form_label": "环形光",
+      "shape": "ring",
+      "emitting_semantics": "downward_ring",
+      "allowed_install_types": ["top_bracket"],
+      "geometry_template": {
+        "unit_kind": "illustrative",
+        "family_shape": "ring",
+        "fields": ["radius_u", "led_count", "inward_tilt_deg"],
+        "source": "core/scene.py::_light_geometry + web/lab.html::buildLightModel",
+        "note": "按 fov_w 推算的示意比例，非真实机械尺寸"
+      },
+      "photometry_default": "directional",
+      "reality_level": "C",
+      "note": "环光朝下打光，灯珠内倾角可调"
+    },
+    {
+      "type_id": "2BS",
+      "form_label": "条形光",
+      "shape": "bars",
+      "emitting_semantics": "downward_bars",
+      "allowed_install_types": ["top_bracket", "side_clamp"],
+      "geometry_template": {
+        "unit_kind": "illustrative",
+        "family_shape": "bars",
+        "fields": ["bar_count", "spacing_u", "length_u"],
+        "source": "core/scene.py::_light_geometry + web/lab.html::buildLightModel",
+        "note": "对置双条形光，示意比例，非真实尺寸"
+      },
+      "photometry_default": "directional",
+      "reality_level": "C",
+      "note": "双条形对射，方位角机构随灯体旋转"
+    },
+    {
+      "type_id": "HFS",
+      "form_label": "面光源",
+      "shape": "panel",
+      "emitting_semantics": "upward_panel",
+      "allowed_install_types": ["table_backlight"],
+      "geometry_template": {
+        "unit_kind": "illustrative",
+        "family_shape": "panel",
+        "fields": ["width_u", "depth_u", "thickness_u", "emits_upward", "has_aperture"],
+        "source": "core/scene.py::_light_geometry + web/lab.html::buildLightModel",
+        "note": "背光位发光面朝上，示意比例，非真实尺寸"
+      },
+      "photometry_default": "lambertian",
+      "reality_level": "C",
+      "note": "背光源坐台面、发光面朝上，工件置其上做剪影"
+    },
+    {
+      "type_id": "PHFS",
+      "form_label": "平行面光源",
+      "shape": "panel",
+      "emitting_semantics": "upward_panel",
+      "allowed_install_types": ["table_backlight"],
+      "geometry_template": {
+        "unit_kind": "illustrative",
+        "family_shape": "panel",
+        "fields": ["width_u", "depth_u", "thickness_u", "emits_upward", "has_aperture", "parallel_film_teeth"],
+        "source": "core/scene.py::_light_geometry + web/lab.html::buildLightModel",
+        "note": "平行膜细齿面，示意比例，非真实尺寸"
+      },
+      "photometry_default": "lambertian",
+      "reality_level": "C",
+      "note": "PHFS 在 HFS 基础上加平行膜细齿"
+    },
+    {
+      "type_id": "CO",
+      "form_label": "同轴光",
+      "shape": "coax",
+      "emitting_semantics": "axial_coax",
+      "allowed_install_types": ["coax_front"],
+      "geometry_template": {
+        "unit_kind": "illustrative",
+        "family_shape": "coax",
+        "fields": ["beamsplitter_size_u"],
+        "source": "core/scene.py::_light_geometry + web/lab.html::buildLightModel",
+        "note": "45° 半反镜，示意比例，非真实尺寸"
+      },
+      "photometry_default": "directional",
+      "reality_level": "C",
+      "note": "同轴光与光轴同轴，挂于镜头前端"
+    },
+    {
+      "type_id": "DS",
+      "form_label": "圆顶光",
+      "shape": "dome",
+      "emitting_semantics": "dome_diffuse",
+      "allowed_install_types": ["dome_skirt"],
+      "geometry_template": {
+        "unit_kind": "illustrative",
+        "family_shape": "dome",
+        "fields": ["radius_u", "aperture_u", "inner_diffuse"],
+        "source": "core/scene.py::_light_geometry + web/lab.html::buildLightModel",
+        "note": "倒扣半球腔 + 顶部镜头孔，示意比例，非真实尺寸"
+      },
+      "photometry_default": "lambertian",
+      "reality_level": "C",
+      "note": "腔内漫反射近似，无影圆顶光"
+    },
+    {
+      "type_id": "LPG",
+      "form_label": "线光源",
+      "shape": "line",
+      "emitting_semantics": "line_slit",
+      "allowed_install_types": ["top_bracket"],
+      "geometry_template": {
+        "unit_kind": "illustrative",
+        "family_shape": "line",
+        "fields": ["length_u", "slit_width_u"],
+        "source": "core/scene.py::_light_geometry + web/lab.html::buildLightModel",
+        "note": "底部窄缝出光，示意比例，非真实尺寸"
+      },
+      "photometry_default": "directional",
+      "reality_level": "C",
+      "note": "线阵配线光，窄缝出光"
+    },
+    {
+      "type_id": "TUG",
+      "form_label": "隧道光",
+      "shape": "tunnel",
+      "emitting_semantics": "tunnel_arch",
+      "allowed_install_types": ["top_bracket"],
+      "geometry_template": {
+        "unit_kind": "illustrative",
+        "family_shape": "tunnel",
+        "fields": ["length_u", "arch_opening_u", "end_caps"],
+        "source": "core/scene.py::_light_geometry + web/lab.html::buildLightModel",
+        "note": "拱形内衬 + 拱顶纵向开口，示意比例，非真实尺寸"
+      },
+      "photometry_default": "lambertian",
+      "reality_level": "C",
+      "note": "拱形隧道内衬漫反射"
+    }
+  ]
+}
