@@ -867,6 +867,9 @@ S1 最终收尾确认的三项口径，权威落点对照见 **`S1-最终收尾�
 3. **B 级 `approximation`**：必须提供 `method` 与 `failure_boundary`；已落到 `light_model.schema.json`、
    `lab_instance.schema.json`（并同步 `spectral_curve.schema.json`）的真实 Schema 与
    `registry/validation.py::_reality_b`，不再只是内存 dict 测试。合法 B 级数据须真实通过 Schema Validator。
+   **绝对量双层兜底（S1 最终收尾补齐）**：B 级 `then` 与 C 级分支共用同一套绝对量约束
+   （`geometry` / `radiometry.*` / `optical.photometry.table` / `optical.polarization.extinction_ratio` 必须为 `null`），
+   因此 B 级携带 A 级绝对量时**纯 Schema 层即拒绝**，与一致性层同口径。
 
 此外，该对照文件还钉死两项本轮设计口径：
 

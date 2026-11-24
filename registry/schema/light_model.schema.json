@@ -140,6 +140,21 @@
               "method": { "type": "string", "minLength": 1 },
               "failure_boundary": { "type": "string", "minLength": 1 }
             }
+          },
+          "geometry": { "const": null },
+          "radiometry": {
+            "properties": {
+              "flux_lm": { "const": null },
+              "radiance": { "const": null },
+              "illuminance_lux": { "const": null },
+              "calibration": { "const": null }
+            }
+          },
+          "optical": {
+            "properties": {
+              "photometry": { "properties": { "table": { "const": null } } },
+              "polarization": { "properties": { "extinction_ratio": { "const": null } } }
+            }
           }
         }
       }

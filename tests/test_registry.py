@@ -442,6 +442,41 @@ class TestBLevelSchema(RegistryTestBase):
             any("radiometry" in e or "不允许的字段" in e for e in errs), errs
         )
 
+    def test_b_level_absolute_quantities_rejected_by_schema_layer(self):
+        """B 级不得携带 A 级绝对量：纯 Schema 层必须拦住，不能只靠一致性层兜底。
+
+        这条是 v0.7.0 S1 最终收尾补齐的一致性缺口：`_reality_b` 会报「B 级不得携带
+        A 级绝对量字段」，但若 Schema 层不设同样的约束，非法 B 级数据在只跑
+        `validate_schema()` 时会被放行，两层口径不一致。
+        """
+        schema = self.schemas["light_models"]
+        good = self._b_model()
+        # 合法 B 级 model：纯 Schema 层零错误
+        self.assertEqual(validate_schema(good, schema, schema), [])
+        cases = (
+            ("radiometry.flux_lm", lambda m: m["radiometry"].update(flux_lm=123.0)),
+            ("radiometry.radiance", lambda m: m["radiometry"].update(radiance=1.0)),
+            ("radiometry.illuminance_lux", lambda m: m["radiometry"].update(illuminance_lux=1.0)),
+            ("radiometry.calibration", lambda m: m["radiometry"].update(calibration={"instrument": "X"})),
+            ("geometry", lambda m: m.update(geometry={"unit_kind": "illustrative"})),
+            ("optical.photometry.table", lambda m: m["optical"]["photometry"].update(table=[{"a": 1}])),
+            ("optical.polarization.extinction_ratio",
+             lambda m: m["optical"]["polarization"].update(extinction_ratio=2.0)),
+        )
+        for needle, mutate in cases:
+            with self.subTest(field=needle):
+                bad = copy.deepcopy(good)
+                mutate(bad)
+                errs = validate_schema(bad, schema, schema)
+                self.assertTrue(errs, f"{needle}: 纯 Schema 层未拦截 B 级绝对量")
+                self.assertTrue(any(needle.split(".")[-1] in e for e in errs), errs)
+                # 一致性层同样要报，两层口径一致
+                self.assertTrue(
+                    any("不得携带 A 级绝对量" in e for e in validate_reality_levels(
+                        {**self._mutated(), "light_models": [bad]})),
+                    f"{needle}: 一致性层未报",
+                )
+
     def test_repo_c_level_data_still_valid(self):
         # 严禁把 C 级真源升级为 A/B：8/8/8 仍全 C、绝对量全 null、validate_all 通过
         self.assertEqual(validate_all(self.data, self.schemas), [])
