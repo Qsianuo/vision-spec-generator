@@ -409,6 +409,11 @@ renderer.setClearColor(0x05080a, 1);
 const scene = new T.Scene();
 const mainCam = new T.PerspectiveCamera(38, 1.6, 0.1, 200);
 const camCam = new T.PerspectiveCamera(5.4, 1.25, 0.2, 120);
+// 显示层光晕只对主视图相机开放 layer 1。camCam 保持默认 layer 0，
+// 于是 drawInset() 的「相机实拍」小窗在 projectObject 阶段就看不到任何光晕，
+// 光晕不可能进入覆盖率/均匀度/像素读数等测量链。
+const GLOW_LAYER = 1;
+mainCam.layers.enable(GLOW_LAYER);
 
 const pmrem = new T.PMREMGenerator(renderer);
 scene.environment = pmrem.fromScene(new T.RoomEnvironment(), 0.06).texture;
@@ -972,6 +977,56 @@ const lightGroup = new T.Group();
 lightGroup.add(volumeGroup);
 scene.add(lightGroup);
 
+/* ── 显示层光晕：只作用于主视图显示，不冒充真实照度 ──────────
+   铁律：
+   · 不写 spots / dirLight / hemi / emitters / analyse()；
+     不改任何发光面的强度计算，不改覆盖率/均匀度，光晕不进任何数值判据；
+   · 不动 toneMappingExposure / UnrealBloomPass / drawInset() 的 0.86 增益；
+   · halo 全部 layers.set(GLOW_LAYER)，只有 mainCam 开了该层，
+     camCam 保持默认 layer 0 → 小窗永远看不到光晕；
+   · 固定材质池在启动时一次性登记进 glowMats，buildLightModel() 不 reset，
+     彻底杜绝 P0-1 那种「clone 后忘记登记」的漏网材质。
+   displayGlow 刻意挂在 scene 而不是 lightGroup：clearGroup(lightGroup)
+   会 traverse dispose 所有子几何，而 three.js 的 Sprite 共用模块级 geometry，
+   挂进去会被切灯型时误 dispose，导致全局 sprite 失效。                  */
+const GLOW_BASE = 0.34;          // bright=75 时的基准不透明度（再乘亮度因子，实际约 0.27）
+const GLOW_MAX = 8;              // 固定池容量，8 种形态的最大布点数 ≤ 6
+const glowTex = (() => {
+  const N = 128, c = document.createElement('canvas');
+  c.width = c.height = N;
+  const g = c.getContext('2d');
+  const grad = g.createRadialGradient(N / 2, N / 2, 0, N / 2, N / 2, N / 2);
+  grad.addColorStop(0.00, 'rgba(255,255,255,0.55)');
+  grad.addColorStop(0.22, 'rgba(255,255,255,0.24)');
+  grad.addColorStop(0.55, 'rgba(255,255,255,0.06)');
+  grad.addColorStop(1.00, 'rgba(255,255,255,0.00)');
+  g.fillStyle = grad; g.fillRect(0, 0, N, N);
+  const t = new T.CanvasTexture(c);
+  t.colorSpace = T.SRGBColorSpace;
+  return t;
+})();
+const displayGlow = new T.Group();
+displayGlow.name = 'displayGlow';
+scene.add(displayGlow);
+let glowMats = [];               // 唯一的 halo 材质登记表，与 emissives/softEmissives 并列
+for (let i = 0; i < GLOW_MAX; i++) {
+  const mat = new T.SpriteMaterial({
+    map: glowTex, color: 0xffffff, transparent: true, opacity: 0,
+    blending: T.AdditiveBlending, depthWrite: false, depthTest: true,
+    toneMapped: false,
+  });
+  mat.userData.baseOpacity = 0;
+  const sp = new T.Sprite(mat);
+  sp.layers.set(GLOW_LAYER);     // 只上 layer 1：camCam 看不见
+  sp.frustumCulled = false;
+  sp.visible = false;
+  sp.renderOrder = 2;
+  sp.userData.baseW = 1; sp.userData.baseH = 1;
+  mat.userData.sprite = sp;      // 材质 ↔ sprite 绑定，updatePower() 统一驱动不会漏
+  displayGlow.add(sp);
+  glowMats.push(mat);
+}
+
 // P0-4：2BS 的旋转抱箍组。挂在 lightGroup 下，与灯体同处一个旋转坐标系，
 // 于是 #sAzim 任意值时夹持件与灯体始终咬合；不锁角、不删方位角功能。
 let spinClamp = null;
@@ -1076,6 +1131,7 @@ function buildLightModel(geo) {
 
   const g = new T.Group();
   lightDim = null;
+  const haloSpecs = [];   // 当前灯型的光晕布点（灯体局部坐标，纯显示层，不进测量）
 
   if (shape === 'ring') {
     const R = clamp(fw * 0.55 + 12, 18, 44) / U;
@@ -1104,6 +1160,10 @@ function buildLightModel(geo) {
       addEmitter(p, { inward, half: 0.30 });
       if (i % 2 === 0) addSpot(p, { inward, half: 0.42, shadow: i === 0 || i === 6 });
     }
+    // 显示层光晕：环上四个方位点各一小团 + 一圈极淡的中心辉光
+    for (const [hx, hz] of [[R, 0], [-R, 0], [0, R], [0, -R]])
+      haloSpecs.push({ x: hx, y: 0.02, z: hz, w: R * 0.55, h: R * 0.55, strength: 0.85 });
+    haloSpecs.push({ x: 0, y: 0.02, z: 0, w: R * 2.1, h: R * 2.1, strength: 0.30 });
     volSpec = { kind: 'curtain', rTop: R, alpha: 0.30 };
 
   } else if (shape === 'bars') {
@@ -1123,6 +1183,9 @@ function buildLightModel(geo) {
         if (k % 2 === 0) addSpot(p, { inward, half: 0.34, shadow: k === 2 });
       }
     }
+    // 显示层光晕：两条灯各沿长度布三团，读作灯缝外溢，不画成整条白墙
+    for (const s of [-1, 1]) for (const z of [-L * 0.30, 0, L * 0.30])
+      haloSpecs.push({ x: s * B, y: -0.01, z, w: 0.85, h: 0.85, strength: 0.70 });
     volSpec = { kind: 'slab', w: (B + 0.14) * 2, d: L, alpha: 0.40 };
 
   } else if (shape === 'panel') {
@@ -1179,6 +1242,12 @@ function buildLightModel(geo) {
     dl.shadow.camera.near = 0.1; dl.shadow.camera.far = 30;
     dl.shadow.bias = -0.0002; dl.shadow.normalBias = 0.03; dl.shadow.radius = 3;
     dirLight = dl;
+    // 显示层光晕：背光面一整团极淡柔光 + 四角轻点，避免大面积纯白
+    const pr = Math.max(PW, PD);
+    haloSpecs.push({ x: 0, y: BH + 0.03, z: 0, w: pr * 1.15, h: pr * 1.15, strength: 0.60 });
+    for (const sx of [-1, 1]) for (const sz of [-1, 1])
+      haloSpecs.push({ x: sx * PW * 0.34, y: BH + 0.02, z: sz * PD * 0.34,
+        w: pr * 0.40, h: pr * 0.40, strength: 0.35 });
     volSpec = null;                                    // 背光不画光幕柱体
 
   } else if (shape === 'coax') {
@@ -1203,6 +1272,10 @@ function buildLightModel(geo) {
     const tg = new T.Object3D(); tg.position.set(0, -1, 0);
     lightGroup.add(dl); lightGroup.add(tg); dl.target = tg;
     dirLight = dl;
+    // 显示层光晕：同轴光发光面藏在镜头筒内（depthTest 会被镜筒挡住），
+    // 因此把两团很轻的辉光挪到镜头下方的出光口，读作光从同轴口溢出。
+    haloSpecs.push({ x: 0, y: -0.12, z: 0, w: W * 2.0, h: W * 2.0, strength: 0.75 });
+    haloSpecs.push({ x: 0, y: -0.34, z: 0, w: W * 1.2, h: W * 1.2, strength: 0.35 });
     volSpec = { kind: 'curtain', rTop: 0.16, alpha: 0.26 };
 
   } else if (shape === 'dome') {
@@ -1255,6 +1328,12 @@ function buildLightModel(geo) {
     dirLight = dl;
     const h = new T.HemisphereLight(0xffffff, 0x0a0d0f, 0);
     lightGroup.add(h); hemi = h;
+    // DS 已有局部过曝（P2 Known Issue）：光晕压到常规的约 1/5，绝不放大既有问题。
+    // 这里的 halo 只在 mainCam 的 layer 1，不会通过降低全局曝光/bloom 去掩盖过曝。
+    haloSpecs.push({ x: 0, y: holeY * 0.55, z: 0, w: R * 1.5, h: R * 1.5, strength: 0.15 });
+    for (const sx of [-1, 1])
+      haloSpecs.push({ x: sx * R * 0.72, y: R * 0.18, z: 0,
+        w: R * 0.45, h: R * 0.45, strength: 0.08 });
     volSpec = { kind: 'curtain', rTop: R * 0.96, alpha: 0.13 };
 
   } else if (shape === 'line') {
@@ -1285,6 +1364,9 @@ function buildLightModel(geo) {
       addEmitter(p, { dir0: DOWN, half: 0.22 });
       if (k % 2 === 0) addSpot(p, { dir0: DOWN, half: 0.30, shadow: k === 5 });
     }
+    // 显示层光晕：沿底部窄缝布五团，表现线光源的连续出光
+    for (const hx of [-L * 0.36, -L * 0.18, 0, L * 0.18, L * 0.36])
+      haloSpecs.push({ x: hx, y: -0.02, z: 0, w: L * 0.16, h: L * 0.16, strength: 0.65 });
     volSpec = { kind: 'slab', w: L, d: 0.36, alpha: 0.32 };
 
   } else { // tunnel
@@ -1348,12 +1430,38 @@ function buildLightModel(geo) {
         if (i % 2 === 0) addSpot(p, { dir0, half: 0.82, w: 0.30, shadow: k === 1 && i === 3 });
       }
     }
+    // 显示层光晕：拱内三团柔光，贴着白色漫反射内衬，不做成整条白幕
+    for (const hx of [-L * 0.30, 0, L * 0.30])
+      haloSpecs.push({ x: hx, y: R * 0.45, z: 0, w: R * 1.1, h: R * 1.1, strength: 0.45 });
     volSpec = { kind: 'curtain', rTop: R * 0.94, alpha: 0.16 };
   }
 
   lightGroup.add(g);
   lightGroup.userData.model = g;
+  applyGlowSpecs(haloSpecs);
   buildVolumeObjects();
+}
+
+/* 把当前灯型的布点套到固定 halo 池上。只写显示属性：位置、尺寸、基准透明度。
+   材质池 glowMats 在启动时已一次性登记，这里不 clone、不新建材质、不 reset
+   登记表 —— 这是「clone 后忘记登记」这类开关失效问题的结构性防线。 */
+function applyGlowSpecs(specs) {
+  for (let i = 0; i < glowMats.length; i++) {
+    const mat = glowMats[i], sp = mat.userData.sprite;
+    const s = specs[i];
+    if (!s) {
+      sp.visible = false;
+      mat.userData.baseOpacity = 0;
+      mat.opacity = 0;
+      continue;
+    }
+    sp.visible = true;
+    sp.position.set(s.x, s.y, s.z);
+    sp.userData.baseW = s.w;
+    sp.userData.baseH = s.h === undefined ? s.w : s.h;
+    sp.scale.set(sp.userData.baseW, sp.userData.baseH, 1);
+    mat.userData.baseOpacity = GLOW_BASE * (s.strength === undefined ? 1 : s.strength);
+  }
 }
 
 function buildVolumeObjects() {
@@ -1381,6 +1489,11 @@ function applyMount() {
   const y = shape === 'coax' ? lensFront - 0.02 : (onTable ? 0 : S.h / U);
   lightGroup.position.set(0, y, 0);
   lightGroup.rotation.y = S.azim * D2R;
+  // displayGlow 挂在 scene 上（避开 clearGroup 的几何 dispose），因此显式同步
+  // 灯体坐标系：高度 / 方位角变化时 halo 始终贴着各自的发光面。
+  displayGlow.position.copy(lightGroup.position);
+  displayGlow.rotation.copy(lightGroup.rotation);
+  displayGlow.scale.copy(lightGroup.scale);
   partGroup.position.y = onTable ? 0.412 : 0;
   fovFrame.position.y = onTable ? 0.43 : 0;
   buildBracket();
@@ -1464,6 +1577,17 @@ function updatePower() {
     m.emissiveIntensity = S.on
       ? (0.08 + 0.42 * Math.pow(S.bright / 100, 1.2)) * (m.userData.gain === undefined ? 1 : m.userData.gain)
       : 0;
+  }
+  // 显示层光晕：只由「开关 / 亮度 / 灯色」驱动，与 spots/dirLight/hemi/analyse 完全无关。
+  // color 用未混合白的 lampColor()，色温 3000/5000/6500K 与红绿蓝滤色都能直读；
+  // 关灯时 opacity 严格 0（连同软发光面一起熄灭），不留任何残光。
+  const bf = Math.pow(S.bright / 100, 1.2);
+  const k = 0.90 + 0.18 * bf;          // 轻微外扩，默认 75% 时约 ×1.03
+  for (const m of glowMats) {
+    const sp = m.userData.sprite;
+    m.color.copy(col);
+    m.opacity = S.on ? m.userData.baseOpacity * (0.25 + 0.75 * bf) : 0;
+    sp.scale.set(sp.userData.baseW * k, sp.userData.baseH * k, 1);
   }
   for (const v of volumes) {
     v.mat.uniforms.uColor.value.copy(useCol);
@@ -1752,6 +1876,7 @@ $('showHard').addEventListener('change', (e) => {
   S.hardware = e.target.checked;
   if (lightGroup.userData.model) lightGroup.userData.model.visible = S.hardware;
   camRig.visible = S.hardware;
+  displayGlow.visible = S.hardware;   // 显示层：硬件隐藏时光晕一并隐藏
   buildBracket();
   if (!S.hardware && S.view === 'rig') setView('macro');
 });

@@ -43,7 +43,7 @@
     "default_azimuth_deg": { "type": "number" },
     "power_channel": { "type": ["integer", "null"], "minimum": 0 },
     "enabled_default": { "type": "boolean" },
-    "reality_level": { "type": "string", "enum": ["A", "C"] },
+    "reality_level": { "type": "string", "enum": ["A", "B", "C"] },
     "pending_review": { "type": "array", "items": { "type": "string" } },
     "note": { "type": "string" }
   },

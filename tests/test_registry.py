@@ -1,15 +1,17 @@
 """v0.7.0 S1 Light Registry 回归测试。
 
-覆盖 9 条校验规则 + 生成同步 + 零数据漂移。只读测试：不修改仓库任何文件。
+覆盖 9 条校验规则 + 生成同步 + 零数据漂移 + S1 收尾五项修订。
+只读测试：不修改仓库任何文件（A/B/C 与光谱假数据均为内存构造）。
 """
 from __future__ import annotations
 
 import copy
 import dataclasses
 import importlib.util
-import os
+import io
 import sys
 import unittest
+from contextlib import redirect_stdout
 from pathlib import Path
 
 ROOT = Path(__file__).resolve().parent.parent
@@ -19,9 +21,13 @@ import registry  # noqa: E402
 from registry import (  # noqa: E402
     UnknownTypeError, get_registry,
 )
+from registry.schema_validator import (  # noqa: E402
+    scan_schema_keywords, validate as validate_schema,
+)
 from registry.validation import (  # noqa: E402
-    ABSOLUTE_NULL_PATHS, get_path, load_data, load_schemas, validate_all,
-    validate_consistency, validate_schema_layer,
+    ABSOLUTE_NULL_PATHS, IDENTITY_FIELDS, SPECTRAL_VALIDATION_SCOPE,
+    get_path, load_data, load_schemas, spectral_scope_statement, validate_all,
+    validate_consistency, validate_reality_levels, validate_schema_layer,
 )
 
 DATA_DIR = ROOT / "registry" / "data"
@@ -88,6 +94,8 @@ class TestSchemaAndConsistency(RegistryTestBase):
             "geometry": {"unit_kind": "measured_mm", "radius_mm": 38.0},
             "radiometry": {"flux_lm": 1200.0, "radiance": None, "illuminance_lux": None,
                            "calibration": {"instrument": "X", "cal_date": "2026-01-01", "geometry": "G"}},
+            # S1 收尾：A 级规则统一后 evidence.refs 必须非空（内存夹具同步补齐）
+            "evidence": {"refs": ["DS-001"]},
         })
         # 同步把 RS 安装实例指向新 model，保持外键一致
         for inst in data["lab_instances"]:
@@ -203,6 +211,250 @@ class TestGeneratorAndMigration(RegistryTestBase):
         mod = _load_gen_module()
         mismatches = mod.check_migration(self.data)
         self.assertEqual(mismatches, [], f"迁移存在数据漂移：{mismatches}")
+
+
+# ── S1 收尾第 1 项：$ref 同级约束 + 未知关键字门禁 ──────────────────
+class TestSchemaValidator(unittest.TestCase):
+    def test_ref_sibling_minimum_is_enforced(self):
+        schema = {
+            "$schema": "https://json-schema.org/draft/2020-12/schema",
+            "type": "object",
+            "properties": {"v": {"$ref": "#/definitions/num", "minimum": 10}},
+            "definitions": {"num": {"type": "number"}},
+        }
+        errs = validate_schema({"v": 5}, schema, schema)
+        self.assertTrue(any("minimum" in e for e in errs), errs)
+        self.assertEqual(validate_schema({"v": 12}, schema, schema), [])
+
+    def test_ref_target_constraints_still_applied(self):
+        schema = {
+            "type": "object",
+            "properties": {"v": {"$ref": "#/definitions/num", "maximum": 100}},
+            "definitions": {"num": {"type": "number"}},
+        }
+        self.assertTrue(any("期望类型" in e for e in validate_schema({"v": "oops"}, schema, schema)))
+        self.assertTrue(any("maximum" in e for e in validate_schema({"v": 101}, schema, schema)))
+
+    def test_ref_sibling_overrides_target(self):
+        schema = {
+            "type": "object",
+            "properties": {"v": {"$ref": "#/definitions/num", "minimum": 10}},
+            "definitions": {"num": {"type": "number", "minimum": 0}},
+        }
+        # 同级 minimum=10 覆盖引用目标 minimum=0
+        errs = validate_schema({"v": 5}, schema, schema)
+        self.assertTrue(any("minimum 10" in e for e in errs), errs)
+
+    def test_ref_cycle_is_reported_not_hung(self):
+        schema = {
+            "type": "object",
+            "properties": {"v": {"$ref": "#/definitions/loop"}},
+            "definitions": {"loop": {"$ref": "#/definitions/loop"}},
+        }
+        errs = validate_schema({"v": 1}, schema, schema)
+        self.assertTrue(any("循环引用" in e for e in errs), errs)
+
+    def test_unknown_schema_keyword_is_rejected(self):
+        for bad in ("minmum", "requried", "propertes", "additonalProperties"):
+            with self.subTest(keyword=bad):
+                schema = {"type": "number", bad: 1}
+                errs = validate_schema(1, schema, schema)
+                self.assertTrue(any(f"未知 schema 关键字 '{bad}'" in e for e in errs), errs)
+
+    def test_annotations_allowed_and_definitions_only_at_root(self):
+        schema = {
+            "$schema": "x", "$id": "y", "title": "t", "description": "d",
+            "definitions": {"num": {"type": "number"}},
+            "type": "object",
+            "properties": {"v": {"$ref": "#/definitions/num"}},
+        }
+        self.assertEqual(validate_schema({"v": 1}, schema, schema), [])
+        nested = {
+            "type": "object",
+            "properties": {
+                "v": {"definitions": {"num": {"type": "number"}}, "type": "number"},
+            },
+        }
+        errs = validate_schema({"v": 1}, nested, nested)
+        self.assertTrue(any("仅允许在 root 定义" in e for e in errs), errs)
+
+    def test_all_four_repo_schemas_pass_keyword_scan(self):
+        schemas = load_schemas(SCHEMA_DIR)
+        self.assertEqual(len(schemas), 4)
+        for key, schema in schemas.items():
+            with self.subTest(schema=key):
+                self.assertEqual(scan_schema_keywords(schema), [], key)
+        # 现有 4 份 schema + 真源数据全部仍通过完整校验
+        self.assertEqual(validate_schema_layer(load_data(DATA_DIR), schemas), [])
+
+
+# ── S1 收尾第 2 项：A/B/C 真实性约束四实体统一 ─────────────────────
+class TestRealityLevels(RegistryTestBase):
+    def test_c_level_types_models_instances_all_pass(self):
+        for key in ("light_types", "light_models", "lab_instances"):
+            self.assertEqual(len(self.data[key]), 8, key)
+            self.assertTrue(all(it["reality_level"] == "C" for it in self.data[key]), key)
+        self.assertEqual(validate_reality_levels(self.data), [])
+        self.assertEqual(validate_consistency(self.data), [])
+
+    def test_lab_instance_enum_contains_b(self):
+        enum = self.schemas["lab_instances"]["properties"]["reality_level"]["enum"]
+        self.assertEqual(sorted(enum), ["A", "B", "C"])
+
+    def test_a_level_positive_and_negative(self):
+        data = self._mutated()
+        data["light_models"][0].update({
+            "model_id": "OPT-TEST-7045", "reality_level": "A",
+            "vendor": "OPT", "model_name": "RS-7045", "revision": "A",
+            "datasheet_ref": "DS-001",
+            "geometry": {"unit_kind": "measured_mm", "radius_mm": 38.0},
+            "radiometry": {"flux_lm": 1200.0, "radiance": None, "illuminance_lux": None,
+                           "calibration": {"instrument": "X", "cal_date": "2026-01-01"}},
+            "evidence": {"refs": ["DS-001"]},
+        })
+        self.assertEqual(validate_reality_levels(data), [])
+        # 反例：A 级缺型号字段 / 缺 evidence.refs / 缺 calibration
+        cases = (
+            ("datasheet_ref", {"datasheet_ref": None}),
+            ("refs", {"evidence": {"refs": []}}),
+            ("calibration", {"radiometry": {"flux_lm": 1.0, "radiance": None,
+                                            "illuminance_lux": None, "calibration": None}}),
+        )
+        for needle, patch in cases:
+            with self.subTest(missing=needle):
+                bad = copy.deepcopy(data)
+                bad["light_models"][0].update(patch)
+                self.assertTrue(any(needle in e for e in validate_reality_levels(bad)))
+
+    def test_b_level_positive_and_negative_three_entities(self):
+        data = self._mutated()
+        # 三实体（Model / Instance / SpectralCurve）统一走 B 级规则，均为内存构造
+        data["light_models"][0]["reality_level"] = "B"
+        data["light_models"][0]["approximation"] = {
+            "method": "Lambertian 拟合", "failure_boundary": "仅 400-700nm 有效",
+        }
+        data["lab_instances"][0]["reality_level"] = "B"
+        data["lab_instances"][0]["approximation"] = {
+            "method": "结构估算", "failure_boundary": "h>120mm 失效",
+        }
+        data["spectral_curves"] = [{
+            "curve_id": "FAKE-B", "source": {"reality_level": "B"},
+            "approximation": {"method": "相对 SPD 缩放", "failure_boundary": "禁外推"},
+        }]
+        self.assertEqual(validate_reality_levels(data), [])
+        # 反例 1：Model 缺 failure_boundary
+        bad1 = copy.deepcopy(data)
+        del bad1["light_models"][0]["approximation"]["failure_boundary"]
+        self.assertTrue(any("failure_boundary" in e for e in validate_reality_levels(bad1)))
+        # 反例 2：Instance 携带 A 级绝对量
+        bad2 = copy.deepcopy(data)
+        bad2["lab_instances"][0]["radiometry"] = {"flux_lm": 999.0}
+        self.assertTrue(any("不得携带 A 级绝对量" in e for e in validate_reality_levels(bad2)))
+        # 反例 3：SpectralCurve 缺 method（证明规则确已推广到曲线实体）
+        bad3 = copy.deepcopy(data)
+        bad3["spectral_curves"][0]["approximation"] = {"failure_boundary": "x"}
+        self.assertTrue(any("spectral_curves" in e and "approximation.method" in e
+                            for e in validate_reality_levels(bad3)))
+
+    def test_unknown_reality_level_rejected_per_entity(self):
+        data = self._mutated()
+        data["light_models"][0]["reality_level"] = "D"
+        data["lab_instances"][0]["reality_level"] = "?"
+        data["spectral_curves"] = [{"curve_id": "X", "source": {"reality_level": "Z"}}]
+        errs = validate_reality_levels(data)
+        for group in ("light_models", "lab_instances", "spectral_curves"):
+            self.assertTrue(any(group in e and "未知 reality_level" in e for e in errs), errs)
+
+    def test_c_level_rejects_identity_fields(self):
+        data = self._mutated()
+        data["light_models"][0]["vendor"] = "FAKE"  # C 级不得有厂商
+        self.assertTrue(any("C 级型号身份字段 vendor" in e
+                            for e in validate_reality_levels(data)))
+
+    def test_identity_fields_constant(self):
+        self.assertEqual(IDENTITY_FIELDS, ("vendor", "model_name", "revision", "datasheet_ref"))
+
+
+# ── S1 收尾第 4 项：迁移门禁覆盖静态安装字段 ─────────────────────────
+class TestMigrationCoverage(RegistryTestBase):
+    def test_coverage_declares_compared_and_uncorrelated_fields(self):
+        mod = _load_gen_module()
+        buf = io.StringIO()
+        with redirect_stdout(buf):
+            mismatches = mod.print_migration(self.data)
+        out = buf.getvalue()
+        self.assertEqual(mismatches, [])
+        self.assertIn("0 mismatch", out)
+        self.assertIn("静态安装字段覆盖", out)
+        self.assertIn("6 项有旧值逐字段对照", out)
+        self.assertIn("5 项无旧值对照、仅做结构校验", out)
+        for field in mod.LEGACY_COMPARED_FIELDS:
+            self.assertIn(field, out)
+        for field in mod.STRUCTURE_ONLY_FIELDS:
+            self.assertIn(field, out)
+        self.assertIn("光谱曲线 0 条", out)
+        self.assertIn("未实现", out)
+
+    def test_static_field_tampering_is_reported(self):
+        mod = _load_gen_module()
+        cases = (
+            ("default_azimuth_deg", lambda i: i.update(default_azimuth_deg=999)),
+            ("enabled_default", lambda i: i.update(enabled_default=False)),
+            ("allowed_azimuth_range_deg",
+             lambda i: i.update(allowed_azimuth_range_deg=[200, -200])),
+            ("baseline_orientation",
+             lambda i: i["baseline_orientation"].update(pitch_base_deg=45)),
+            ("mount_type", lambda i: i.update(mount_type="not_a_mount")),
+            ("power_channel", lambda i: i.update(power_channel=-1)),
+            ("pending_review", lambda i: i.update(pending_review=["not_a_field"])),
+        )
+        for field, mutate in cases:
+            with self.subTest(field=field):
+                data = self._mutated()
+                mutate(data["lab_instances"][0])
+                errs = mod.check_migration(data)
+                self.assertTrue(any(field in e for e in errs), f"{field}: {errs}")
+
+    def test_legacy_azimuth_and_enabled_sources(self):
+        mod = _load_gen_module()
+        state = mod.parse_web_state(mod.WEB_LAB)
+        self.assertEqual(state["default_azimuth_deg"], 0.0)
+        self.assertIs(state["enabled_default"], True)
+
+
+# ── S1 收尾第 5 项：光谱校验边界显式声明 ─────────────────────────────
+class TestSpectralScope(RegistryTestBase):
+    def test_empty_curve_set_passes_and_scope_declared(self):
+        self.assertEqual(self.data["spectral_curves"], [])
+        self.assertEqual(validate_all(self.data, self.schemas), [])
+        stmt = spectral_scope_statement(0)
+        self.assertIn("光谱曲线 0 条", stmt)
+        self.assertIn("未实现", stmt)
+        self.assertIn("Q4", stmt)
+        for item in SPECTRAL_VALIDATION_SCOPE["not_implemented"]:
+            self.assertIn(item, stmt)
+        self.assertEqual(SPECTRAL_VALIDATION_SCOPE["stage"], "0.7.0-s1")
+        self.assertEqual(SPECTRAL_VALIDATION_SCOPE["claim_guard"], "不得据此宣称 Q4 已具备")
+
+    def test_fake_curve_required_fields_detected(self):
+        data = self._mutated()
+        data["spectral_curves"] = [{"curve_id": "FAKE-1"}]  # 仅内存，不写真源
+        errs = validate_schema_layer(data, self.schemas)
+        for field in ("kind", "wavelength", "values", "source", "conditions", "uncertainty"):
+            with self.subTest(field=field):
+                self.assertTrue(any(f"缺少必填字段 '{field}'" in e for e in errs), errs)
+        # 完整合规的假曲线（仍只在内存）能通过 schema 层
+        full = {
+            "curve_id": "FAKE-OK", "kind": "relative_spd",
+            "wavelength": {"unit": "nm", "range": [400, 700]},
+            "values": {"unit": "relative", "samples": [0.1, 0.2]},
+            "source": {"reality_level": "C", "ref": None, "instrument": None, "cal_date": None},
+            "conditions": {"geometry": {}, "temperature_K": None,
+                           "wavelength_resolution_nm": None},
+            "uncertainty": {"kind": "relative", "value": None, "coverage": None},
+        }
+        data["spectral_curves"] = [full]
+        self.assertEqual(validate_schema_layer(data, self.schemas), [])
 
 
 if __name__ == "__main__":

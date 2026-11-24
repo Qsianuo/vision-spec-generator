@@ -6,17 +6,89 @@ S1 阶段只用到 draft-2020-12 的一个受控子集：
   minItems / maxItems / minLength / maxLength / allOf / anyOf / if-then-else / $ref(局部)
 
 校验函数返回错误字符串列表（空列表表示通过），不做异常控制流，便于测试与报告。
-未知关键字一律忽略（$schema/$id/title/description/definitions 等元信息不参与实例校验）。
+
+v0.7.0 S1 收尾修订：
+  1. `$ref` 不再提前 return：引用目标与 `$ref` 同级关键字合并（同级优先覆盖），
+     再走完整 validate() 流程，同级 minimum / maxItems / if-then 等约束不再被丢弃。
+  2. 未知关键字不再静默忽略：既非受支持关键字也非注解的关键字一律报错，
+     防止 `requried` / `minmum` 之类拼写错误让门禁形同虚设。
 """
 from __future__ import annotations
 
 import re
 from typing import Any
 
-_SCHEMA_ANNOTATIONS = {
+# 参与实例校验的受支持关键字。
+SUPPORTED_KEYWORDS = frozenset({
+    "type", "required", "properties", "additionalProperties", "items",
+    "enum", "const", "pattern", "minimum", "maximum",
+    "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems",
+    "minLength", "maxLength", "allOf", "anyOf", "if", "then", "else", "$ref",
+})
+
+# 注解 / 元信息：不参与实例校验，出现即跳过（但必须是已知关键字）。
+SCHEMA_ANNOTATIONS = frozenset({
     "$schema", "$id", "title", "description", "definitions", "$defs",
     "default", "examples", "format",
-}
+})
+
+# 容器关键字：只装子 schema 定义，仅在 root 允许，绝不拿去校验实例。
+CONTAINER_KEYWORDS = frozenset({"definitions", "$defs"})
+
+_SUBSCHEMA_MAP_KEYS = ("properties", "definitions", "$defs")
+_SUBSCHEMA_DICT_KEYS = ("if", "then", "else")
+_SUBSCHEMA_LIST_KEYS = ("allOf", "anyOf")
+
+
+def schema_keyword_errors(schema: dict, *, is_root: bool, path: str = "$") -> list[str]:
+    """检查单层 schema 的关键字合法性。
+
+    Args:
+        schema: 当前层 schema dict。
+        is_root: 当前层是否为整份 schema 的根（容器关键字仅 root 允许）。
+        path: 实例路径，用于错误信息定位。
+
+    Returns:
+        错误字符串列表；空列表表示该层关键字全部合法。
+    """
+    errors: list[str] = []
+    for key in schema:
+        if key in SUPPORTED_KEYWORDS:
+            continue
+        if key in SCHEMA_ANNOTATIONS:
+            if key in CONTAINER_KEYWORDS and not is_root:
+                errors.append(f"{path}: 容器关键字 '{key}' 仅允许在 root 定义")
+            continue
+        errors.append(f"{path}: 未知 schema 关键字 '{key}'")
+    return errors
+
+
+def scan_schema_keywords(schema: dict, path: str = "$", _is_root: bool = True) -> list[str]:
+    """递归全树静态扫描 schema 定义本身，返回所有非法关键字错误。
+
+    供门禁与测试自检「schema 文件写得对不对」，与实例数据无关。
+    properties / definitions / $defs 的键是字段名而非关键字，需下钻一层。
+    """
+    errors = schema_keyword_errors(schema, is_root=_is_root, path=path)
+    for key, value in schema.items():
+        if key in _SUBSCHEMA_MAP_KEYS and isinstance(value, dict):
+            for name, sub in value.items():
+                if isinstance(sub, dict):
+                    errors.extend(scan_schema_keywords(sub, f"{path}.{key}[{name!r}]", False))
+        elif key == "items":
+            if isinstance(value, dict):
+                errors.extend(scan_schema_keywords(value, f"{path}.items", False))
+            elif isinstance(value, list):
+                for i, sub in enumerate(value):
+                    if isinstance(sub, dict):
+                        errors.extend(scan_schema_keywords(sub, f"{path}.items[{i}]", False))
+        elif key in _SUBSCHEMA_DICT_KEYS and isinstance(value, dict):
+            errors.extend(scan_schema_keywords(value, f"{path}.{key}", False))
+        elif key in _SUBSCHEMA_LIST_KEYS and isinstance(value, list):
+            for i, sub in enumerate(value):
+                if isinstance(sub, dict):
+                    errors.extend(scan_schema_keywords(sub, f"{path}.{key}[{i}]", False))
+    return errors
 
 
 def _resolve_ref(ref: str, root: dict) -> dict:
@@ -50,16 +122,47 @@ def _type_ok(instance: Any, wanted: str) -> bool:
 
 
 def validate(instance: Any, schema: dict, root: dict | None = None, path: str = "$") -> list[str]:
-    """按 schema 校验 instance，返回错误信息列表。"""
+    """按 schema 校验 instance，返回错误信息列表。
+
+    `$ref` 展开为「引用目标 + 同级关键字」的合并对象（同级优先覆盖），随后继续
+    走完整校验流程；合并对象已剔除本次解析的 `$ref`，并以 seen_refs 兜底
+    阻止循环引用导致的无限递归。
+    """
     if root is None:
         root = schema
     errors: list[str] = []
+    if not isinstance(schema, dict):
+        return [f"{path}: schema 必须是对象，实际 {type(schema).__name__}"]
 
-    # —— 局部 $ref ——
-    if "$ref" in schema:
-        target = _resolve_ref(schema["$ref"], root)
-        # 允许 $ref 与同级关键字共存：先校验引用，再校验同级（这里只处理 ref）
-        return validate(instance, target, root, path)
+    # 合并会生成新 dict，容器关键字的 root 判定必须在合并前记录。
+    is_root_schema = schema is root
+
+    # —— 局部 $ref 展开（同级优先覆盖，不提前 return）——
+    seen_refs: set[str] = set()
+    while "$ref" in schema:
+        ref = schema["$ref"]
+        if not isinstance(ref, str):
+            errors.append(f"{path}: $ref 必须是字符串，实际 {ref!r}")
+            return errors
+        if ref in seen_refs:
+            errors.append(f"{path}: $ref 循环引用：{ref}")
+            return errors
+        seen_refs.add(ref)
+        try:
+            target = _resolve_ref(ref, root)
+        except ValueError as exc:
+            errors.append(f"{path}: {exc}")
+            return errors
+        if not isinstance(target, dict):
+            errors.append(f"{path}: $ref 目标不是 schema 对象：{ref}")
+            return errors
+        siblings = {k: v for k, v in schema.items() if k != "$ref"}
+        merged = dict(target)
+        merged.update(siblings)  # 同级关键字覆盖引用目标，其余叠加
+        schema = merged           # 不含本次 $ref，继续完整流程
+
+    # —— 关键字白名单（未知关键字 / 容器位置错误）——
+    errors.extend(schema_keyword_errors(schema, is_root=is_root_schema, path=path))
 
     # —— type ——
     if "type" in schema:

@@ -7,7 +7,7 @@
 用法：
   python scripts/gen_registry.py                # 生成 registry/_generated.py
   python scripts/gen_registry.py --check        # 门禁：schema+一致性+一一对应+派生同步+迁移零漂移
-  python scripts/gen_registry.py --check-migration  # 只做与 LAB_MOUNT/DEF 的逐字段迁移比对
+  python scripts/gen_registry.py --check-migration  # 只做静态安装字段迁移比对
 """
 from __future__ import annotations
 
@@ -15,6 +15,7 @@ import json
 import re
 import sys
 from pathlib import Path
+from typing import Any
 
 ROOT = Path(__file__).resolve().parent.parent
 DATA_DIR = ROOT / "registry" / "data"
@@ -24,11 +25,24 @@ WEB_LAB = ROOT / "web" / "lab.html"
 
 sys.path.insert(0, str(ROOT))
 
+from registry.schema_validator import validate as validate_schema  # noqa: E402
 from registry.validation import (  # noqa: E402
-    load_data, load_schemas, validate_all,
+    load_data, load_schemas, spectral_scope_statement, validate_all,
 )
 
 _TYPE_ORDER = ["RS", "2BS", "HFS", "PHFS", "CO", "DS", "LPG", "TUG"]
+
+# 有旧值来源、可逐字段对照的静态安装字段。
+LEGACY_COMPARED_FIELDS = (
+    "h", "h_range", "tilt", "tiltable", "default_azimuth_deg", "enabled_default",
+)
+# 无旧值来源：不编造对照值，仅做「存在性 + schema 合规 + 与 Registry 自身定义一致」。
+STRUCTURE_ONLY_FIELDS = (
+    "baseline_orientation", "allowed_azimuth_range_deg", "mount_type",
+    "power_channel", "pending_review",
+)
+
+_MISSING = object()
 
 _DEF_LINE = re.compile(
     r"""^\s*(?:'([^']+)'|([A-Za-z0-9]+))\s*:\s*\{\s*
@@ -37,6 +51,13 @@ _DEF_LINE = re.compile(
         tiltable:\s*(true|false)\s*,\s*
         range:\s*\[\s*(-?\d+)\s*,\s*(-?\d+)\s*\]\s*\}""",
     re.VERBOSE,
+)
+
+# web/lab.html::const S 与 btnReset 复位行里的旧默认值（azim / on）。
+_WEB_STATE_AZIM = re.compile(r"\bazim:\s*(-?\d+(?:\.\d+)?)\b")
+_WEB_STATE_ON = re.compile(r"\bon:\s*(true|false)\b")
+_WEB_RESET = re.compile(
+    r"S\.azim\s*=\s*(-?\d+(?:\.\d+)?)\s*;.*?S\.on\s*=\s*(true|false)"
 )
 
 
@@ -60,6 +81,35 @@ def parse_web_def(path: Path) -> dict[str, dict]:
             "range": [int(mm.group(6)), int(mm.group(7))],
         }
     return out
+
+
+def parse_web_state(path: Path) -> dict[str, Any]:
+    """解析 web/lab.html::const S 的 azim / on 旧默认值，并与 btnReset 复位值交叉核对。
+
+    DEF 与 core.scene.LAB_MOUNT 只覆盖 h / h_range / tilt / tiltable；
+    default_azimuth_deg 与 enabled_default 的旧值来源只能是 const S
+    （`on: true`、`azim: 0`）以及复位行（`S.azim = 0; S.on = true`）。
+    """
+    text = path.read_text(encoding="utf-8")
+    m = re.search(r"const S = \{(.*?)\n\};", text, re.DOTALL)
+    if not m:
+        raise SystemExit("[gen_registry] 未在 web/lab.html 找到 const S 状态块")
+    block = m.group(1)
+    azim = _WEB_STATE_AZIM.search(block)
+    on = _WEB_STATE_ON.search(block)
+    if azim is None or on is None:
+        raise SystemExit("[gen_registry] const S 状态块缺少 azim/on 默认值")
+    state: dict[str, Any] = {
+        "default_azimuth_deg": float(azim.group(1)),
+        "enabled_default": on.group(1) == "true",
+    }
+    reset = _WEB_RESET.search(text)
+    if reset is not None:
+        reset_azim = float(reset.group(1))
+        reset_on = reset.group(2) == "true"
+        if reset_azim != state["default_azimuth_deg"] or reset_on != state["enabled_default"]:
+            raise SystemExit("[gen_registry] web/lab.html 初始 S 与 btnReset 复位默认值不一致")
+    return state
 
 
 def render_module(data: dict) -> str:
@@ -91,12 +141,90 @@ def render_module(data: dict) -> str:
     ])
 
 
+def _structure_only_errors(inst: dict, type_id: str, inst_schema: dict,
+                           allowed_install_types: list[Any]) -> list[str]:
+    """无旧值对照字段：存在性 + schema 合规 + 与 Registry 自身定义一致。
+
+    不编造任何对照值；所有错误都标注「仅结构校验」，避免给人逐字段比对过的错觉。
+    """
+    errors: list[str] = []
+    props: dict = inst_schema.get("properties", {})
+    required = set(inst_schema.get("required", []))
+    for field in STRUCTURE_ONLY_FIELDS:
+        subschema = props.get(field)
+        if subschema is None:
+            errors.append(f"{type_id}.{field}: schema 未定义该静态字段（仅结构校验）")
+            continue
+        if field in inst:
+            for e in validate_schema(inst[field], subschema, inst_schema, f"$.{field}"):
+                errors.append(f"{type_id}.{field}: {e} [无旧值对照，仅结构校验]")
+        elif field in required:
+            errors.append(f"{type_id}.{field}: 必填静态字段缺失（无旧值对照，仅结构校验）")
+
+    # 与 Registry 自身定义一致：mount_type 落在对应 LightType 允许集合内。
+    mount_type = inst.get("mount_type")
+    if mount_type is not None and mount_type not in allowed_install_types:
+        errors.append(
+            f"{type_id}.mount_type: {mount_type!r} 不在 LightType.allowed_install_types "
+            f"{list(allowed_install_types)} 内（无旧值对照，仅结构校验）"
+        )
+
+    # allowed_azimuth_range_deg 自洽：lo<=hi 且 default_azimuth_deg 落在区间内。
+    az_range = inst.get("allowed_azimuth_range_deg")
+    if isinstance(az_range, (list, tuple)) and len(az_range) == 2:
+        lo, hi = az_range[0], az_range[1]
+        if lo > hi:
+            errors.append(f"{type_id}.allowed_azimuth_range_deg 下界 > 上界（仅结构校验）")
+        default_az = inst.get("default_azimuth_deg")
+        if isinstance(default_az, (int, float)) and not isinstance(default_az, bool):
+            if not (lo <= default_az <= hi):
+                errors.append(
+                    f"{type_id}.default_azimuth_deg={default_az} 超出 "
+                    f"allowed_azimuth_range_deg={list(az_range)}（仅结构校验）"
+                )
+    else:
+        errors.append(f"{type_id}.allowed_azimuth_range_deg 非二元区间（仅结构校验）")
+
+    # baseline_orientation 与 default_tilt_deg 自洽（安装基准姿态即默认倾角）。
+    baseline = inst.get("baseline_orientation")
+    if isinstance(baseline, dict):
+        pitch = baseline.get("pitch_base_deg")
+        tilt = inst.get("default_tilt_deg")
+        if (isinstance(pitch, (int, float)) and not isinstance(pitch, bool)
+                and isinstance(tilt, (int, float)) and not isinstance(tilt, bool)
+                and pitch != tilt):
+            errors.append(
+                f"{type_id}.baseline_orientation.pitch_base_deg={pitch} != "
+                f"default_tilt_deg={tilt}（无旧值对照，仅结构校验）"
+            )
+
+    # pending_review 元素必须是 Registry 自身已声明的字段名。
+    pending = inst.get("pending_review", []) or []
+    if isinstance(pending, (list, tuple)):
+        for name in pending:
+            if name not in props:
+                errors.append(
+                    f"{type_id}.pending_review 含未定义字段 {name!r}（无旧值对照，仅结构校验）"
+                )
+    return errors
+
+
 def check_migration(data: dict) -> list[str]:
-    """把 Registry 安装默认参数与 core/scene.py::LAB_MOUNT、LAB_LIGHTS、web/lab.html::DEF 逐字段比对。"""
+    """静态安装字段迁移门禁。
+
+    - 6 项有旧值来源：h / h_range / tilt / tiltable 与 core.scene.LAB_MOUNT、
+      LAB_LIGHTS、web/lab.html::DEF 三方对照；default_azimuth_deg /
+      enabled_default 与 web/lab.html::const S（含 btnReset 复位值）对照。
+    - 5 项无旧值来源：不编造对照值，仅做存在性 + schema 合规 + 自身定义一致检查。
+    """
     from core.scene import LAB_MOUNT, LAB_LIGHTS  # 纯计算模块，无副作用
 
     web_def = parse_web_def(WEB_LAB)
+    web_state = parse_web_state(WEB_LAB)
+    schemas = load_schemas(SCHEMA_DIR)
+    inst_schema = schemas["lab_instances"]
     instances = {i["model_id"].split("::")[-1]: i for i in data["lab_instances"]}
+    types_by_id = {t["type_id"]: t for t in data["light_types"]}
     mismatches: list[str] = []
 
     known = set(_TYPE_ORDER)
@@ -130,15 +258,46 @@ def check_migration(data: dict) -> list[str]:
                 f"{type_id}.tiltable: registry={tiltable_reg} "
                 f"LAB_MOUNT={mount['tiltable']} DEF={web.get('tiltable')}"
             )
+
+        # 新增：default_azimuth_deg / enabled_default 与 const S 旧值逐字段对照。
+        for field, legacy in web_state.items():
+            got = inst.get(field, _MISSING)
+            if got is _MISSING:
+                mismatches.append(f"{type_id}.{field}: Registry 缺少静态字段（旧值={legacy!r}）")
+            elif got != legacy:
+                mismatches.append(
+                    f"{type_id}.{field}: registry={got!r} web/lab.html(S)={legacy!r}"
+                )
+
+        # 新增：5 项无旧值对照字段，仅做结构校验。
+        owner = types_by_id.get(type_id, {})
+        mismatches.extend(_structure_only_errors(
+            inst, type_id, inst_schema, list(owner.get("allowed_install_types", []))))
+
     return mismatches
 
 
-def print_migration(data: dict) -> None:
+def migration_coverage_line() -> str:
+    """显式声明覆盖字段数与未对照字段数，避免「全部逐字段比对过」的错觉。"""
+    return (
+        f"[gen_registry] 静态安装字段覆盖：{len(LEGACY_COMPARED_FIELDS)} 项有旧值逐字段对照"
+        f"（{'/'.join(LEGACY_COMPARED_FIELDS)}），"
+        f"{len(STRUCTURE_ONLY_FIELDS)} 项无旧值对照、仅做结构校验"
+        f"（{'/'.join(STRUCTURE_ONLY_FIELDS)}）；"
+        "无旧值来源的字段不编造对照值"
+    )
+
+
+def print_migration(data: dict) -> list[str]:
+    """打印迁移门禁结论（含覆盖说明与光谱边界声明），返回 mismatch 列表。"""
     mismatches = check_migration(data)
-    print(f"[gen_registry] 迁移比对（Registry vs LAB_MOUNT/LAB_LIGHTS/DEF）："
+    print(f"[gen_registry] 迁移比对（Registry vs LAB_MOUNT/LAB_LIGHTS/DEF + web/lab.html::S）："
           f"{'0 mismatch' if not mismatches else str(len(mismatches)) + ' mismatch'}")
+    print(migration_coverage_line())
+    print(spectral_scope_statement(len(data["spectral_curves"])))
     for m in mismatches:
         print("  - " + m)
+    return mismatches
 
 
 def main(argv: list[str]) -> int:
@@ -147,8 +306,8 @@ def main(argv: list[str]) -> int:
     errors = validate_all(data, schemas)
 
     if "--check-migration" in argv:
-        print_migration(data)
-        return 1 if check_migration(data) else 0
+        mismatches = print_migration(data)
+        return 1 if mismatches else 0
 
     if "--check" in argv:
         if errors:
@@ -172,6 +331,8 @@ def main(argv: list[str]) -> int:
                     print("  - " + m)
             return 1
         print("[gen_registry] 门禁通过：schema/一致性/一一对应 OK，派生模块已同步，迁移 0 mismatch")
+        print(migration_coverage_line())
+        print(spectral_scope_statement(len(data["spectral_curves"])))
         return 0
 
     # 默认：生成

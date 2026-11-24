@@ -9,7 +9,7 @@ import re
 from pathlib import Path
 from typing import Any
 
-from .schema_validator import validate as validate_schema
+from .schema_validator import scan_schema_keywords, validate as validate_schema
 
 SCHEMA_VERSION = "0.7.0-s1"
 
@@ -37,6 +37,45 @@ ABSOLUTE_NULL_PATHS = (
     "optical.photometry.table",
     "optical.polarization.extinction_ratio",
 )
+
+# A 级型号类实体的身份字段（B / C 级不得携带，A 级必须齐全）。
+IDENTITY_FIELDS = ("vendor", "model_name", "revision", "datasheet_ref")
+
+# 光谱校验边界（v0.7.0 S1）：本阶段只校验 schema 定义，不实现光谱栈计算。
+# 供门禁（scripts/gen_registry.py）与 tests/test_registry.py 共同引用，避免各处口径不一。
+SPECTRAL_VALIDATION_SCOPE: dict[str, Any] = {
+    "stage": SCHEMA_VERSION,
+    "scope": "本阶段仅校验 spectral_curve.schema.json 定义与实例必填结构；空集合视为通过",
+    "implemented": (
+        "schema 定义（字段 / 类型 / 枚举 / 必填）",
+        "实例必填结构（kind / wavelength / source / uncertainty 等）",
+    ),
+    "not_implemented": (
+        "波段交集（wavelength range 交集）",
+        "禁外推（不得在测量波段外 extrapolate）",
+        "A 级绝对量分级（relative/absolute 单位与标定一致性）",
+        "T(λ)/QE(λ) 乘算（滤光片透过率 × 传感器量子效率）",
+    ),
+    "claim_guard": "不得据此宣称 Q4 已具备",
+}
+
+
+def spectral_scope_statement(curve_count: int) -> str:
+    """生成门禁输出用的光谱校验边界声明（供门禁与测试引用）。
+
+    Args:
+        curve_count: 当前 spectral_curves 实例数（本阶段为 0）。
+
+    Returns:
+        单行边界声明，明确列出未实现清单与「不得宣称 Q4 已具备」。
+    """
+    scope = SPECTRAL_VALIDATION_SCOPE
+    items = "、".join(scope["not_implemented"])
+    return (
+        f"[gen_registry] 光谱曲线 {curve_count} 条：{scope['scope']}；"
+        f"validate_spectral_stack（{items}）未实现，属后续能力；{scope['claim_guard']}"
+    )
+
 
 _MM_SUFFIX = re.compile(r"_mm2?$")
 
@@ -100,8 +139,14 @@ def _check_unique(items: list[dict], key: str, label: str) -> list[str]:
 
 
 def validate_schema_layer(data: dict, schemas: dict) -> list[str]:
-    """逐实体按 JSON Schema 校验。"""
+    """逐实体按 JSON Schema 校验；并自检 schema 定义本身的关键字合法性。
+
+    第二项是 v0.7.0 S1 收尾新增：schema 里写 `minmum` / `requried` 之类的
+    拼写错误不再被静默忽略，门禁会直接报出未知关键字。
+    """
     errors: list[str] = []
+    for key, schema in schemas.items():
+        errors.extend(f"{key} schema 定义 {e}" for e in scan_schema_keywords(schema))
     for key in ("light_types", "light_models", "lab_instances", "spectral_curves"):
         for i, item in enumerate(data[key]):
             errors.extend(
@@ -111,8 +156,121 @@ def validate_schema_layer(data: dict, schemas: dict) -> list[str]:
     return errors
 
 
+# —— A/B/C 真实性统一规则（v0.7.0 S1 收尾）——
+# 原实现只作用于 light_models；现推广到 LightType / LightModel / LabInstance /
+# SpectralCurve 四实体，共用同一套 A/B/C 判定函数。LightType 恒 C 由 schema
+# const:"C" 保证；SpectralCurve 的等级位于 source.reality_level。
+def _reality_label(group: str, id_key: str, entity: dict) -> str:
+    """构造带实体标识的错误前缀。"""
+    return f"{group}[{entity.get(id_key, '?')}]"
+
+
+def _reality_c(entity: dict, label: str) -> list[str]:
+    """C（结构示意）：绝对量字段与型号身份字段全部为 null。
+
+    非型号类实体（LightType / LabInstance / SpectralCurve）本就没有这些路径，
+    get_path 返回 None 即视为 null，天然通过，不会对实例校验误报。
+    """
+    errors: list[str] = []
+    for dotted in ABSOLUTE_NULL_PATHS:
+        if get_path(entity, dotted) is not None:
+            errors.append(f"{label} C 级字段 {dotted} 必须为 null")
+    for field in IDENTITY_FIELDS:
+        if get_path(entity, field) is not None:
+            errors.append(f"{label} C 级型号身份字段 {field} 必须为 null")
+    return errors
+
+
+def _reality_b(entity: dict, label: str) -> list[str]:
+    """B（工程近似）：近似方法与失效边界齐备，且不得携带 A 级绝对量字段。"""
+    errors: list[str] = []
+    approximation = get_path(entity, "approximation") or {}
+    if not isinstance(approximation, dict) or not approximation.get("method"):
+        errors.append(f"{label} B 级需 approximation.method")
+    if not isinstance(approximation, dict) or not approximation.get("failure_boundary"):
+        errors.append(f"{label} B 级需 approximation.failure_boundary")
+    for dotted in ABSOLUTE_NULL_PATHS:
+        if get_path(entity, dotted) is not None:
+            errors.append(f"{label} B 级不得携带 A 级绝对量字段 {dotted}")
+    for field in IDENTITY_FIELDS:
+        if get_path(entity, field) is not None:
+            errors.append(f"{label} B 级不得携带型号身份字段 {field}")
+    return errors
+
+
+def _reality_a(entity: dict, label: str, model_like: bool) -> list[str]:
+    """A（真实可标定）。
+
+    model_like=True（LightModel）执行型号类完整必填检查：
+      vendor/model_name/revision/datasheet_ref、radiometry.calibration
+      （含 instrument/cal_date，即单位与不确定度溯源）、evidence.refs 非空、
+      geometry 声明已知 unit_kind（单位齐全）。
+    LightType / LabInstance / SpectralCurve 无 radiometry 与型号身份字段，
+    按需求中「（型号类）」的限定只执行通用部分：不得有未说明的估计值。
+    """
+    errors: list[str] = []
+    if model_like:
+        for field in IDENTITY_FIELDS:
+            if not entity.get(field):
+                errors.append(f"{label} A 级缺 {field}")
+        calibration = get_path(entity, "radiometry.calibration")
+        if not isinstance(calibration, dict):
+            errors.append(f"{label} A 级绝对量缺 radiometry.calibration")
+        else:
+            # 单位与不确定度齐全：标定记录须带溯源仪器 / 日期（不确定度来源）。
+            for key in ("instrument", "cal_date"):
+                if not calibration.get(key):
+                    errors.append(
+                        f"{label} A 级 radiometry.calibration 缺 {key}（单位与不确定度溯源）"
+                    )
+        if not get_path(entity, "evidence.refs"):
+            errors.append(f"{label} A 级 evidence.refs 必须非空")
+        geometry = entity.get("geometry")
+        if not isinstance(geometry, dict) or geometry.get("unit_kind") not in (
+            "measured_mm", "illustrative"
+        ):
+            errors.append(f"{label} A 级 geometry 须声明已知 unit_kind（单位齐全）")
+    # 通用：A 级不得有未说明的估计值（工程近似由 B 级承载）。
+    approximation = get_path(entity, "approximation")
+    if approximation not in (None, {}):
+        errors.append(f"{label} A 级不得携带未说明的估计值（approximation 应为空）")
+    return errors
+
+
+def validate_reality_levels(data: dict) -> list[str]:
+    """四实体统一 A/B/C 真实性规则，返回错误列表。
+
+    规则：
+      A 真实可标定 —— 型号类字段 + calibration + evidence.refs + 单位/不确定度齐全，
+                      不得有未说明的估计值；
+      B 工程近似   —— approximation.method + failure_boundary，且不得携带 A 级绝对量；
+      C 结构示意   —— ABSOLUTE_NULL_PATHS 全 null，型号身份字段全 null；
+      未知等级     —— 报错。
+    """
+    groups = (
+        ("light_types", "type_id", "reality_level", False),
+        ("light_models", "model_id", "reality_level", True),
+        ("lab_instances", "instance_id", "reality_level", False),
+        ("spectral_curves", "curve_id", "source.reality_level", False),
+    )
+    errors: list[str] = []
+    for group, id_key, level_path, model_like in groups:
+        for entity in data.get(group, []):
+            label = _reality_label(group, id_key, entity)
+            level = get_path(entity, level_path)
+            if level not in ("A", "B", "C"):
+                errors.append(f"{label} 未知 reality_level：{level!r}（仅接受 A/B/C）")
+            elif level == "C":
+                errors.extend(_reality_c(entity, label))
+            elif level == "B":
+                errors.extend(_reality_b(entity, label))
+            else:
+                errors.extend(_reality_a(entity, label, model_like))
+    return errors
+
+
 def validate_consistency(data: dict) -> list[str]:
-    """跨实体一致性 + 真实性 + 单位语义 + 默认值范围。”"""
+    """跨实体一致性 + 真实性 + 单位语义 + 默认值范围。"""
     errors: list[str] = []
     types = data["light_types"]
     models = data["light_models"]
@@ -146,25 +304,8 @@ def validate_consistency(data: dict) -> list[str]:
                 f"不在类型 {owner['type_id']} 允许集合 {owner['allowed_install_types']} 内"
             )
 
-    # 4)+5) reality_level 规则 + C 级绝对量逐字段 null
-    for m in models:
-        level = m["reality_level"]
-        if level == "C":
-            for path in ABSOLUTE_NULL_PATHS:
-                if get_path(m, path) is not None:
-                    errors.append(f"light_models[{m['model_id']}] C 级字段 {path} 必须为 null")
-        elif level == "A":
-            for field in ("vendor", "model_name", "revision", "datasheet_ref"):
-                if not m.get(field):
-                    errors.append(f"light_models[{m['model_id']}] A 级缺 {field}")
-            if m.get("geometry") is None:
-                errors.append(f"light_models[{m['model_id']}] A 级必须有 geometry")
-            if m.get("radiometry", {}).get("calibration") is None:
-                errors.append(f"light_models[{m['model_id']}] A 级绝对量缺 calibration")
-        elif level == "B":
-            approx = m.get("approximation") or {}
-            if not approx.get("method") or not approx.get("failure_boundary"):
-                errors.append(f"light_models[{m['model_id']}] B 级需 approximation.method/failure_boundary")
+    # 4)+5) 四实体统一 A/B/C 真实性规则（原实现只作用于 light_models）
+    errors.extend(validate_reality_levels(data))
 
     # 6) 几何单位语义
     for obj in _iter_unit_kind_objects(data):
