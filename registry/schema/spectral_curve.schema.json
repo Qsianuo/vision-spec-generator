@@ -116,7 +116,7 @@
           "kind": { "enum": ["relative_spd", "filter_transmittance", "sensor_qe"] },
           "values": {
             "properties": {
-              "unit": { "enum": ["relative", "1", "e-/photon"] }
+              "unit": { "enum": ["relative"] }
             }
           },
           "uncertainty": {

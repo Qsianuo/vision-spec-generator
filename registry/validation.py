@@ -267,23 +267,15 @@ B_LEVEL_RULES: dict[str, dict] = {
         "applicable": True,
         # B 级允许的三类曲线：相对 SPD / 滤光片透过率 / 传感器 QE
         "allowed_kinds": ("relative_spd", "filter_transmittance", "sensor_qe"),
-        "allowed_units": ("relative", "1", "e-/photon"),
-        # 绝对光谱辐照度 / 绝对光谱辐亮度：B 级禁用
-        "forbidden_absolute_kinds": (
-            "absolute_spectral_irradiance",
-            "absolute_spectral_radiance",
-        ),
-        # 绝对光谱单位（W*m^-2*nm^-1 / W*sr^-1*m^-2*nm^-1）：B 级禁用
-        "forbidden_absolute_units": (
-            "W*m^-2*nm^-1",
-            "W*sr^-1*m^-2*nm^-1",
-        ),
-        # 绝对不确定度：B 级禁用（不得冒充 A 级标定）
-        "forbidden_uncertainty_kinds": ("absolute",),
+        # B 级只用相对量单位（白名单）：绝对光谱辐照度 / 绝对光谱辐亮度单位一律拒绝
+        "allowed_units": ("relative",),
+        # B 级只用相对不确定度（白名单）：绝对不确定度不得冒充 A 级标定
+        "allowed_uncertainty_kinds": ("relative",),
         "required_fields": ("kind", "values.unit", "uncertainty.kind"),
         "scope": (
-            "曲线级：B 级只允许相对量表达。绝对光谱辐照度 / 绝对光谱辐亮度 / "
-            "绝对不确定度必须 A 级并带标定溯源（source.ref + instrument + cal_date）"
+            "曲线级：B 级只允许相对量表达。values.unit 只能是 relative；"
+            "绝对光谱辐照度 / 绝对光谱辐亮度（及其单位）、绝对不确定度必须 A 级"
+            "并带标定溯源（source.ref + instrument + cal_date）"
         ),
         "s1_status": "S1 已实现准入规则（数据集仍为空集，不填入任何曲线）",
     },
@@ -293,9 +285,12 @@ B_LEVEL_RULES: dict[str, dict] = {
 def _spectral_curve_b_errors(entity: dict, label: str, rule: dict) -> list[str]:
     """SpectralCurve 的 B 级专属规则：只允许相对量。
 
-    与 `spectral_curve.schema.json` 的 B 级 `allOf.if/then` 同口径：
-    Schema 用 enum/const 收紧（kind / values.unit / uncertainty.kind），
-    这里用禁止清单再拦一次，两层结论一致。
+    与 `spectral_curve.schema.json` 的 B 级 `allOf.if/then` 同口径（白名单）：
+      kind          ∈ {relative_spd, filter_transmittance, sensor_qe}
+      values.unit   == "relative"（绝对光谱辐照度 / 绝对光谱辐亮度单位一律拒绝）
+      uncertainty.kind == "relative"（绝对不确定度冒充 A 级标定，一律拒绝）
+
+    Schema 用 enum/const 收紧，这里用允许集合再拦一次，两层结论一致。
     """
     if not rule.get("allowed_kinds"):
         return []
@@ -307,13 +302,21 @@ def _spectral_curve_b_errors(entity: dict, label: str, rule: dict) -> list[str]:
     for name, value in (("kind", kind), ("values.unit", unit), ("uncertainty.kind", unc_kind)):
         if value is None:
             errors.append(f"{label} B 级需 {name}")
-    if kind is not None and kind in rule["forbidden_absolute_kinds"]:
-        errors.append(f"{label} B 级不得使用绝对光谱 kind {kind}（绝对光谱必须 A 级）")
-    if unit is not None and unit in rule["forbidden_absolute_units"]:
-        errors.append(f"{label} B 级不得使用绝对光谱单位 {unit}（绝对光谱单位必须 A 级）")
-    if unc_kind is not None and unc_kind in rule["forbidden_uncertainty_kinds"]:
+    if kind is not None and kind not in rule["allowed_kinds"]:
         errors.append(
-            f"{label} B 级不得使用绝对不确定度 {unc_kind}（绝对不确定度冒充 A 级标定）"
+            f"{label} B 级 kind {kind} 不在允许集合 {list(rule['allowed_kinds'])} 内"
+            "（绝对光谱辐照度 / 绝对光谱辐亮度必须 A 级）"
+        )
+    if unit is not None and unit not in rule["allowed_units"]:
+        errors.append(
+            f"{label} B 级 values.unit {unit} 不在允许集合 {list(rule['allowed_units'])} 内"
+            "（B 级只能用相对量单位 relative）"
+        )
+    if unc_kind is not None and unc_kind not in rule["allowed_uncertainty_kinds"]:
+        errors.append(
+            f"{label} B 级 uncertainty.kind {unc_kind} 不在允许集合 "
+            f"{list(rule['allowed_uncertainty_kinds'])} 内"
+            "（绝对不确定度冒充 A 级标定）"
         )
     return errors
 
