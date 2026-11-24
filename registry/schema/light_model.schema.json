@@ -63,7 +63,17 @@
         "flux_lm": { "type": ["number", "null"], "minimum": 0 },
         "radiance": { "type": ["number", "null"], "minimum": 0 },
         "illuminance_lux": { "type": ["number", "null"], "minimum": 0 },
-        "calibration": { "type": ["object", "null"] }
+        "calibration": { "type": ["object", "null"] },
+        "uncertainty": {
+          "type": ["object", "null"],
+          "additionalProperties": false,
+          "required": ["kind", "value", "coverage"],
+          "properties": {
+            "kind": { "type": "string", "enum": ["relative", "absolute"] },
+            "value": { "type": ["number", "null"], "minimum": 0 },
+            "coverage": { "type": ["number", "null"], "minimum": 0 }
+          }
+        }
       }
     },
     "spectral": {
@@ -119,11 +129,112 @@
     {
       "if": { "properties": { "reality_level": { "const": "A" } }, "required": ["reality_level"] },
       "then": {
+        "required": ["evidence"],
         "properties": {
           "vendor": { "type": "string" },
           "model_name": { "type": "string" },
           "revision": { "type": "string" },
-          "datasheet_ref": { "type": "string" }
+          "datasheet_ref": { "type": "string" },
+          "geometry": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["unit_kind"],
+            "properties": {
+              "unit_kind": { "const": "measured_mm" },
+              "note": { "type": "string" }
+            },
+            "patternProperties": {
+              "_mm$": { "type": "number", "minimum": 0 },
+              "_mm2$": { "type": "number", "minimum": 0 },
+              "count$": { "type": "integer", "minimum": 0 }
+            }
+          },
+          "radiometry": {
+            "required": ["calibration", "uncertainty"],
+            "properties": {
+              "calibration": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["instrument", "cal_date", "units"],
+                "properties": {
+                  "instrument": { "type": "string", "minLength": 1 },
+                  "cal_date": { "type": "string", "minLength": 1 },
+                  "units": {
+                    "type": "object",
+                    "additionalProperties": false,
+                    "anyOf": [
+                      { "required": ["flux_lm"] },
+                      { "required": ["radiance"] },
+                      { "required": ["illuminance_lux"] }
+                    ],
+                    "properties": {
+                      "flux_lm": { "type": "string", "minLength": 1 },
+                      "radiance": { "type": "string", "minLength": 1 },
+                      "illuminance_lux": { "type": "string", "minLength": 1 }
+                    }
+                  },
+                  "note": { "type": "string" }
+                }
+              },
+              "uncertainty": {
+                "type": "object",
+                "additionalProperties": false,
+                "required": ["kind", "value", "coverage"],
+                "properties": {
+                  "kind": { "type": "string", "enum": ["relative", "absolute"] },
+                  "value": { "type": ["number", "null"], "minimum": 0 },
+                  "coverage": { "type": ["number", "null"], "minimum": 0 }
+                }
+              }
+            },
+            "anyOf": [
+              {
+                "required": ["flux_lm"],
+                "properties": { "flux_lm": { "type": "number", "minimum": 0 } }
+              },
+              {
+                "required": ["radiance"],
+                "properties": { "radiance": { "type": "number", "minimum": 0 } }
+              },
+              {
+                "required": ["illuminance_lux"],
+                "properties": { "illuminance_lux": { "type": "number", "minimum": 0 } }
+              }
+            ],
+            "allOf": [
+              {
+                "if": { "properties": { "flux_lm": { "type": "number" } }, "required": ["flux_lm"] },
+                "then": {
+                  "properties": {
+                    "calibration": { "properties": { "units": { "required": ["flux_lm"] } } }
+                  }
+                }
+              },
+              {
+                "if": { "properties": { "radiance": { "type": "number" } }, "required": ["radiance"] },
+                "then": {
+                  "properties": {
+                    "calibration": { "properties": { "units": { "required": ["radiance"] } } }
+                  }
+                }
+              },
+              {
+                "if": { "properties": { "illuminance_lux": { "type": "number" } }, "required": ["illuminance_lux"] },
+                "then": {
+                  "properties": {
+                    "calibration": { "properties": { "units": { "required": ["illuminance_lux"] } } }
+                  }
+                }
+              }
+            ]
+          },
+          "evidence": {
+            "type": "object",
+            "required": ["refs"],
+            "properties": {
+              "refs": { "type": "array", "minItems": 1, "items": { "type": "string" } }
+            }
+          }
         }
       }
     },

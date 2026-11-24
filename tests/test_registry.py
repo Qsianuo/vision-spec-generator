@@ -69,6 +69,39 @@ def _b_spectral_curve(kind="relative_spd", unit="relative", uncertainty_kind="re
     return curve
 
 
+def _to_a_level(model, **overrides):
+    """把真源 C 级 model 复制成**完整合法**的 A 级 model（内存夹具，绝不写入真源）。
+
+    满足 S1 的 A 级最小测量集：身份 4 项 + 真实实测几何（measured_mm）+
+    至少一项绝对量被实测 + 校准溯源（instrument / cal_date / units）+
+    不确定度（kind / value / coverage）+ evidence.refs。
+    """
+    m = copy.deepcopy(model)
+    m.update({
+        "model_id": "OPT-TEST-7045",
+        "reality_level": "A",
+        "vendor": "OPT",
+        "model_name": "RS-7045",
+        "revision": "A",
+        "datasheet_ref": "DS-001",
+        "geometry": {"unit_kind": "measured_mm", "radius_mm": 38.0},
+        "radiometry": {
+            "flux_lm": 1200.0,
+            "radiance": None,
+            "illuminance_lux": None,
+            "calibration": {
+                "instrument": "X",
+                "cal_date": "2026-01-01",
+                "units": {"flux_lm": "lm"},
+            },
+            "uncertainty": {"kind": "relative", "value": 0.05, "coverage": 2.0},
+        },
+        "evidence": {"refs": ["DS-001"]},
+    })
+    m.update(overrides)
+    return m
+
+
 def _load_gen_module():
     spec = importlib.util.spec_from_file_location("gen_registry_script", ROOT / "scripts" / "gen_registry.py")
     mod = importlib.util.module_from_spec(spec)
@@ -117,18 +150,8 @@ class TestSchemaAndConsistency(RegistryTestBase):
     def test_rule4_reality_level_rules_a_requires_source_and_units(self):
         # 构造一个完整 A 级模型（替换 RS），校验应通过
         data = self._mutated()
-        a_model = data["light_models"][0]
-        a_model.update({
-            "model_id": "OPT-TEST-7045",
-            "reality_level": "A",
-            "vendor": "OPT", "model_name": "RS-7045", "revision": "A",
-            "datasheet_ref": "DS-001",
-            "geometry": {"unit_kind": "measured_mm", "radius_mm": 38.0},
-            "radiometry": {"flux_lm": 1200.0, "radiance": None, "illuminance_lux": None,
-                           "calibration": {"instrument": "X", "cal_date": "2026-01-01", "geometry": "G"}},
-            # S1 收尾：A 级规则统一后 evidence.refs 必须非空（内存夹具同步补齐）
-            "evidence": {"refs": ["DS-001"]},
-        })
+        a_model = _to_a_level(data["light_models"][0])
+        data["light_models"][0] = a_model
         # 同步把 RS 安装实例指向新 model，保持外键一致
         for inst in data["lab_instances"]:
             if inst["model_id"] == "UNVERIFIED::RS":
@@ -655,6 +678,150 @@ class TestSpectralCurveBLevel(RegistryTestBase):
         self.assertEqual(raw["schema_version"], self.data["schema_version"])
 
 
+# ── S1 P1-01：A 级几何必须真实测量 ───────────────────────────────────
+class TestALevelMeasuredGeometry(RegistryTestBase):
+    """P1-01：A 级 LightModel 的几何必须是真实实测（measured_mm），禁止 illustrative。"""
+
+    def _a_model(self, **overrides):
+        return _to_a_level(self.data["light_models"][0], **overrides)
+
+    def _schema_errors(self, model):
+        schema = self.schemas["light_models"]
+        return validate_schema(model, schema, schema)
+
+    def _reality_errors(self, model):
+        data = self._mutated()
+        data["light_models"][0] = model
+        for inst in data["lab_instances"]:
+            if inst["model_id"] == "UNVERIFIED::RS":
+                inst["model_id"] = model["model_id"]
+        return validate_reality_levels(data) + validate_consistency(data)
+
+    def test_legal_a_level_geometry_passes_both_layers(self):
+        """合法 A 级实测几何（measured_mm + *_mm 尺寸）两层零错误。"""
+        model = self._a_model()
+        self.assertEqual(self._schema_errors(model), [])
+        self.assertEqual(self._reality_errors(model), [])
+
+    def test_a_level_geometry_rejects_illustrative(self):
+        """A 级禁止 illustrative 示意几何（两层都拦）。"""
+        model = self._a_model(geometry={"unit_kind": "illustrative", "radius_u": 38.0})
+        self.assertTrue(self._schema_errors(model), "Schema 层未拦截 A 级 illustrative 几何")
+        errs = self._reality_errors(model)
+        self.assertTrue(any("measured_mm" in e for e in errs), errs)
+
+    def test_a_level_geometry_requires_mm_field_naming(self):
+        """实测尺寸字段必须带 _mm 命名（两层都拦）。"""
+        model = self._a_model(geometry={"unit_kind": "measured_mm", "radius": 38.0})
+        self.assertTrue(self._schema_errors(model), "Schema 层未拦截非 _mm 命名字段")
+        errs = self._reality_errors(model)
+        self.assertTrue(any("_mm" in e for e in errs), errs)
+
+    def test_a_level_geometry_rejects_negative_and_non_numeric(self):
+        """实测尺寸必须是非负数值（两层都拦）。"""
+        for name, geometry in (
+            ("负值", {"unit_kind": "measured_mm", "radius_mm": -1.0}),
+            ("非数值", {"unit_kind": "measured_mm", "radius_mm": "38"}),
+        ):
+            with self.subTest(case=name):
+                model = self._a_model(geometry=geometry)
+                self.assertTrue(self._schema_errors(model), f"{name}: Schema 层未拦截")
+                self.assertTrue(self._reality_errors(model), f"{name}: 一致性层未拦截")
+
+    def test_a_level_geometry_allows_count_fields(self):
+        """计数类字段（*_count / count）无量纲，允许存在（不得误伤）。"""
+        model = self._a_model(geometry={"unit_kind": "measured_mm", "radius_mm": 38.0,
+                                        "led_count": 12})
+        self.assertEqual(self._schema_errors(model), [])
+        self.assertEqual(self._reality_errors(model), [])
+
+
+# ── S1 P1-02：A 级绝对测量证据（最小测量集）────────────────────────
+class TestALevelAbsoluteEvidence(RegistryTestBase):
+    """P1-02：A 级 LightModel 的最小测量集——数值 / 单位 / 校准溯源 / 不确定度。"""
+
+    def _a_model(self, **overrides):
+        return _to_a_level(self.data["light_models"][0], **overrides)
+
+    def _schema_errors(self, model):
+        schema = self.schemas["light_models"]
+        return validate_schema(model, schema, schema)
+
+    def _reality_errors(self, model):
+        data = self._mutated()
+        data["light_models"][0] = model
+        for inst in data["lab_instances"]:
+            if inst["model_id"] == "UNVERIFIED::RS":
+                inst["model_id"] = model["model_id"]
+        return validate_reality_levels(data) + validate_consistency(data)
+
+    def test_legal_a_level_sample_passes_both_layers(self):
+        """合法 A 级样本必须真实通过 Schema 与业务一致性两层校验。"""
+        model = self._a_model()
+        self.assertEqual(self._schema_errors(model), [])
+        self.assertEqual(self._reality_errors(model), [])
+
+    def test_a_level_requires_at_least_one_measured_absolute_quantity(self):
+        """三种绝对量全为 null → 最小测量集缺失（两层都拦）。"""
+        model = self._a_model(radiometry={
+            "flux_lm": None, "radiance": None, "illuminance_lux": None,
+            "calibration": {"instrument": "X", "cal_date": "2026-01-01",
+                            "units": {"flux_lm": "lm"}},
+            "uncertainty": {"kind": "relative", "value": 0.05, "coverage": 2.0},
+        })
+        self.assertTrue(self._schema_errors(model), "Schema 层未拦截最小测量集缺失")
+        errs = self._reality_errors(model)
+        self.assertTrue(any("最小测量集" in e for e in errs), errs)
+
+    def test_a_level_requires_uncertainty(self):
+        """缺 uncertainty / 缺 kind / value / coverage → 必须失败（两层都拦）。"""
+        cases = (
+            ("缺整个 uncertainty", lambda m: m["radiometry"].pop("uncertainty")),
+            ("缺 kind", lambda m: m["radiometry"]["uncertainty"].pop("kind")),
+            ("缺 value", lambda m: m["radiometry"]["uncertainty"].pop("value")),
+            ("缺 coverage", lambda m: m["radiometry"]["uncertainty"].pop("coverage")),
+        )
+        for name, mutate in cases:
+            with self.subTest(case=name):
+                model = self._a_model()
+                mutate(model)
+                self.assertTrue(self._schema_errors(model), f"{name}: Schema 层未拦截")
+                errs = self._reality_errors(model)
+                self.assertTrue(any("uncertainty" in e for e in errs), f"{name}: {errs}")
+
+    def test_a_level_requires_calibration_traceability(self):
+        """缺 calibration / instrument / cal_date / units → 必须失败（两层都拦）。"""
+        cases = (
+            ("缺 calibration", lambda m: m["radiometry"].update(calibration=None)),
+            ("缺 instrument", lambda m: m["radiometry"]["calibration"].pop("instrument")),
+            ("缺 cal_date", lambda m: m["radiometry"]["calibration"].pop("cal_date")),
+            ("缺 units", lambda m: m["radiometry"]["calibration"].pop("units")),
+        )
+        for name, mutate in cases:
+            with self.subTest(case=name):
+                model = self._a_model()
+                mutate(model)
+                self.assertTrue(self._schema_errors(model), f"{name}: Schema 层未拦截")
+                errs = self._reality_errors(model)
+                self.assertTrue(any("calibration" in e for e in errs), f"{name}: {errs}")
+
+    def test_a_level_requires_unit_for_measured_quantity(self):
+        """被实测的量必须有单位声明（units 缺该量 → 两层都拦）。"""
+        model = self._a_model()
+        model["radiometry"]["calibration"]["units"] = {"radiance": "W*sr^-1*m^-2"}
+        self.assertTrue(self._schema_errors(model), "Schema 层未拦截未覆盖被测量量的 units")
+        errs = self._reality_errors(model)
+        self.assertTrue(any("units" in e for e in errs), errs)
+        self.assertTrue(any("flux_lm" in e for e in errs), errs)
+
+    def test_a_level_evidence_refs_required(self):
+        """evidence.refs 为空 → 必须失败（两层都拦）。"""
+        model = self._a_model(evidence={"refs": []})
+        self.assertTrue(self._schema_errors(model), "Schema 层未拦截空 evidence.refs")
+        errs = self._reality_errors(model)
+        self.assertTrue(any("refs" in e for e in errs), errs)
+
+
 # ── S1 收尾第 2 项：A/B/C 真实性约束四实体统一 ─────────────────────
 class TestRealityLevels(RegistryTestBase):
     def test_c_level_types_models_instances_all_pass(self):
@@ -670,15 +837,7 @@ class TestRealityLevels(RegistryTestBase):
 
     def test_a_level_positive_and_negative(self):
         data = self._mutated()
-        data["light_models"][0].update({
-            "model_id": "OPT-TEST-7045", "reality_level": "A",
-            "vendor": "OPT", "model_name": "RS-7045", "revision": "A",
-            "datasheet_ref": "DS-001",
-            "geometry": {"unit_kind": "measured_mm", "radius_mm": 38.0},
-            "radiometry": {"flux_lm": 1200.0, "radiance": None, "illuminance_lux": None,
-                           "calibration": {"instrument": "X", "cal_date": "2026-01-01"}},
-            "evidence": {"refs": ["DS-001"]},
-        })
+        data["light_models"][0] = _to_a_level(data["light_models"][0])
         self.assertEqual(validate_reality_levels(data), [])
         # 反例：A 级缺型号字段 / 缺 evidence.refs / 缺 calibration
         cases = (
@@ -783,20 +942,15 @@ class TestALevelEvidenceRules(RegistryTestBase):
 
     def test_model_specific_evidence_missing_is_reported(self):
         data = self._mutated()
-        data["light_models"][0].update({
-            "reality_level": "A",
-            "vendor": "OPT", "model_name": "M", "revision": "A", "datasheet_ref": "DS",
-            "geometry": {"unit_kind": "measured_mm", "radius_mm": 1.0},
-            "radiometry": {"flux_lm": 1.0, "radiance": None, "illuminance_lux": None,
-                           "calibration": {"instrument": "X", "cal_date": "2026-01-01"}},
-            "evidence": {"refs": ["DS"]},
-        })
+        data["light_models"][0] = _to_a_level(data["light_models"][0])
         self.assertEqual(validate_reality_levels(data), [])
         # 只有 light_models 的专属证据缺失时才报错
         cases = (
             ("instrument", {"radiometry": {
                 "flux_lm": 1.0, "radiance": None, "illuminance_lux": None,
-                "calibration": {"instrument": None, "cal_date": "2026-01-01"},
+                "calibration": {"instrument": None, "cal_date": "2026-01-01",
+                                "units": {"flux_lm": "lm"}},
+                "uncertainty": {"kind": "relative", "value": 0.05, "coverage": 2.0},
             }}),
             ("evidence.refs", {"evidence": {"refs": []}}),
         )

@@ -875,6 +875,7 @@ S1 最终收尾确认的三项口径，权威落点对照见 **`S1-最终收尾�
    `values.unit == "relative"`（**只允许相对量单位**）、`uncertainty.kind == "relative"`。绝对光谱辐照度 / 绝对光谱辐亮度 / 绝对不确定度必须 **A 级**（**A 级 Schema 的绝对单位与绝对 kind 定义全部保留不变**）
    并带 `source.ref` + `instrument` + `cal_date` 标定溯源。该规则在 Schema（`allOf.if/then`）与一致性层（`B_LEVEL_RULES`）**双层同口径**；
    `registry/data/spectral_curves.json` 保持**空集合**，不填入任何曲线。详见 `S1-最终收尾口径对照.md` §1.4。
+5. **A 级 LightModel 的最小测量集（P1 收口）**：A 级的几何**必须是真实实测**——`geometry.unit_kind == "measured_mm"`，**禁止 `illustrative`**；实测尺寸字段须用 `_mm` 命名且为非负数值（计数类字段除外）。绝对量须满足最小测量集：`flux_lm` / `radiance` / `illuminance_lux` **至少一项被实测**，且带**数值 + 单位（`calibration.units`）+ 校准溯源（`calibration.instrument` / `cal_date`）+ 不确定度（`radiometry.uncertainty`）**，`evidence.refs` 非空。Schema 与业务一致性层双层同口径。详见 `S1-最终收尾口径对照.md` §2.1。
 
 此外，该对照文件还钉死两项本轮设计口径：
 

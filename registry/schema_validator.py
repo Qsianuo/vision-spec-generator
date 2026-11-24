@@ -3,7 +3,8 @@
 S1 阶段只用到 draft-2020-12 的一个受控子集：
   type / required / properties / additionalProperties / items / enum / const /
   pattern / minimum / maximum / exclusiveMinimum / exclusiveMaximum /
-  minItems / maxItems / minLength / maxLength / allOf / anyOf / if-then-else / $ref(局部)
+  minItems / maxItems / minLength / maxLength / allOf / anyOf / if-then-else / $ref(局部) /
+  patternProperties（用于「按字段名形态约束取值」，如 A 级实测几何的 *_mm 尺寸字段）
 
 校验函数返回错误字符串列表（空列表表示通过），不做异常控制流，便于测试与报告。
 
@@ -21,8 +22,8 @@ from typing import Any
 
 # 参与实例校验的受支持关键字。
 SUPPORTED_KEYWORDS = frozenset({
-    "type", "required", "properties", "additionalProperties", "items",
-    "enum", "const", "pattern", "minimum", "maximum",
+    "type", "required", "properties", "additionalProperties", "patternProperties",
+    "items", "enum", "const", "pattern", "minimum", "maximum",
     "exclusiveMinimum", "exclusiveMaximum", "minItems", "maxItems",
     "minLength", "maxLength", "allOf", "anyOf", "if", "then", "else", "$ref",
 })
@@ -76,6 +77,13 @@ def scan_schema_keywords(schema: dict, path: str = "$", _is_root: bool = True) -
             for name, sub in value.items():
                 if isinstance(sub, dict):
                     errors.extend(scan_schema_keywords(sub, f"{path}.{key}[{name!r}]", False))
+        elif key == "patternProperties" and isinstance(value, dict):
+            # 键是正则模式（不是字段名），值是子 schema
+            for pattern, sub in value.items():
+                if isinstance(sub, dict):
+                    errors.extend(
+                        scan_schema_keywords(sub, f"{path}.patternProperties[{pattern!r}]", False)
+                    )
         elif key == "items":
             if isinstance(value, dict):
                 errors.extend(scan_schema_keywords(value, f"{path}.items", False))
@@ -182,17 +190,28 @@ def _validate_layer(instance: Any, layer: dict, root: dict, path: str,
     # —— 对象 ——
     if isinstance(instance, dict):
         props = layer.get("properties", {})
+        pattern_props = layer.get("patternProperties", {})
         for key in layer.get("required", []):
             if key not in instance:
                 errors.append(f"{path}: 缺少必填字段 {key!r}")
         if layer.get("additionalProperties") is False:
             allowed = set(props.keys())
             for key in instance:
-                if key not in allowed:
-                    errors.append(f"{path}: 不允许的字段 {key!r}")
+                if key in allowed:
+                    continue
+                # JSON Schema 语义：additionalProperties 只约束「既不匹配 properties、
+                # 也不匹配任何 patternProperties」的字段
+                if any(re.search(p, key) for p in pattern_props):
+                    continue
+                errors.append(f"{path}: 不允许的字段 {key!r}")
         for key, sub in props.items():
             if key in instance:
                 errors.extend(validate(instance[key], sub, root, f"{path}.{key}"))
+        # patternProperties：按字段名形态约束取值（如 *_mm 尺寸字段必须是非负数值）
+        for pattern, sub in pattern_props.items():
+            for key, value in instance.items():
+                if re.search(pattern, key):
+                    errors.extend(validate(value, sub, root, f"{path}.{key}"))
 
     # —— 组合关键字 ——
     if "allOf" in layer:

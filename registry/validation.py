@@ -41,6 +41,9 @@ ABSOLUTE_NULL_PATHS = (
 # A 级型号类实体的身份字段（B / C 级不得携带，A 级必须齐全）。
 IDENTITY_FIELDS = ("vendor", "model_name", "revision", "datasheet_ref")
 
+# A 级最小测量集：radiometry 下这三种绝对量，A 级**至少要被实测一项**（非 null 数值）。
+ABSOLUTE_MEASURE_FIELDS = ("flux_lm", "radiance", "illuminance_lux")
+
 # A 级证据按实体类型定义（v0.7.0 S1 最终收尾）。
 # 不再用 model_like 布尔把 LightModel 口径机械外推到其它实体：每个实体有自己的
 # 适用范围、专属证据清单与 S1 开放状态。S1 未开放的实体只在表中登记口径，
@@ -65,12 +68,20 @@ A_LEVEL_EVIDENCE_RULES: dict[str, dict] = {
             "model_name",
             "revision",
             "datasheet_ref",
+            "geometry.unit_kind=measured_mm（A 级禁止 illustrative 示意几何）",
+            "radiometry 最小测量集（flux_lm / radiance / illuminance_lux 至少一项被实测）",
             "radiometry.calibration.instrument",
             "radiometry.calibration.cal_date",
+            "radiometry.calibration.units（被测量量的单位声明）",
+            "radiometry.uncertainty.kind",
+            "radiometry.uncertainty.value",
+            "radiometry.uncertainty.coverage",
             "evidence.refs",
-            "geometry.unit_kind",
         ),
-        "scope": "型号级证据：厂商身份 4 项 + 标定溯源（instrument/cal_date）+ 证据引用 + 几何单位语义",
+        "scope": (
+            "型号级证据：厂商身份 4 项 + 真实实测几何（measured_mm）+ 最小测量集"
+            "（数值 / 单位 / 校准溯源 / 不确定度）+ 证据引用"
+        ),
         "s1_status": "S1 已实现（保持现有检查强度）",
         "enforced_in_s1": True,
     },
@@ -347,34 +358,81 @@ def _reality_b(entity: dict, label: str, group: str) -> list[str]:
 
 
 def _check_model_level_evidence(entity: dict, label: str) -> list[str]:
-    """LightModel 专属型号级证据检查（保持 S1 现有检查强度）。
+    """LightModel 专属型号级证据检查（A 级 = 真实可标定）。
 
-    口径来自 A_LEVEL_EVIDENCE_RULES['light_models']['required_evidence']：
-    vendor / model_name / revision / datasheet_ref +
-    radiometry.calibration.instrument / cal_date + evidence.refs + geometry.unit_kind。
+    **S1 的 A 级最小测量集**（本函数与 `light_model.schema.json` 的 A 级 `allOf` 同口径）：
+      1. 身份：vendor / model_name / revision / datasheet_ref；
+      2. 几何：**必须是真实实测**——`geometry.unit_kind == "measured_mm"`，
+         **禁止 `illustrative`**（示意相对比例不得冒充真实机械尺寸）；
+      3. 绝对量：`radiometry` 的 flux_lm / radiance / illuminance_lux
+         **至少要被实测一项**（非 null 数值），未测项允许为 null；
+      4. 校准溯源：`radiometry.calibration` 须带 instrument + cal_date + units，
+         且 units 必须声明**被测量的那个量**的单位；
+      5. 不确定度：`radiometry.uncertainty` 须带 kind + value + coverage；
+      6. 证据：`evidence.refs` 非空。
     该函数只由 light_models 分派，绝不外推到其它实体。
     """
     errors: list[str] = []
     for field in IDENTITY_FIELDS:
         if not entity.get(field):
             errors.append(f"{label} A 级缺 {field}")
+
+    # —— 几何必须是真实实测（A 级禁止 illustrative）——
+    geometry = entity.get("geometry")
+    if not isinstance(geometry, dict):
+        errors.append(f"{label} A 级 geometry 必须是对象（真实实测几何）")
+    elif geometry.get("unit_kind") != "measured_mm":
+        errors.append(
+            f"{label} A 级 geometry.unit_kind 必须为 measured_mm"
+            f"（实际 {geometry.get('unit_kind')!r}；A 级禁止 illustrative 示意几何）"
+        )
+
+    # —— 最小测量集：至少一项绝对量被实测 ——
+    measured: list[str] = []
+    for field in ABSOLUTE_MEASURE_FIELDS:
+        value = get_path(entity, f"radiometry.{field}")
+        if isinstance(value, (int, float)) and not isinstance(value, bool):
+            measured.append(field)
+    if not measured:
+        errors.append(
+            f"{label} A 级最小测量集缺失：radiometry 的 "
+            f"{' / '.join(ABSOLUTE_MEASURE_FIELDS)} 至少要有一项被实测（非 null 数值）"
+        )
+
+    # —— 校准溯源与单位声明 ——
     calibration = get_path(entity, "radiometry.calibration")
     if not isinstance(calibration, dict):
-        errors.append(f"{label} A 级绝对量缺 radiometry.calibration")
+        errors.append(f"{label} A 级绝对量缺 radiometry.calibration（标定溯源）")
     else:
-        # 单位与不确定度齐全：标定记录须带溯源仪器 / 日期（不确定度来源）。
+        # 溯源仪器 / 日期：不确定度来源
         for key in ("instrument", "cal_date"):
             if not calibration.get(key):
                 errors.append(
                     f"{label} A 级 radiometry.calibration 缺 {key}（单位与不确定度溯源）"
                 )
+        units = calibration.get("units")
+        if not isinstance(units, dict) or not units:
+            errors.append(
+                f"{label} A 级 radiometry.calibration 缺 units（被测量量的单位声明）"
+            )
+        else:
+            for field in measured:
+                if not units.get(field):
+                    errors.append(
+                        f"{label} A 级 radiometry.calibration.units 缺 {field} 的单位"
+                    )
+
+    # —— 不确定度 ——
+    uncertainty = get_path(entity, "radiometry.uncertainty")
+    if not isinstance(uncertainty, dict):
+        errors.append(f"{label} A 级绝对量缺 radiometry.uncertainty（不确定度声明）")
+    else:
+        for key in ("kind", "value", "coverage"):
+            if uncertainty.get(key) is None:
+                errors.append(f"{label} A 级 radiometry.uncertainty 缺 {key}")
+
     if not get_path(entity, "evidence.refs"):
         errors.append(f"{label} A 级 evidence.refs 必须非空")
-    geometry = entity.get("geometry")
-    if not isinstance(geometry, dict) or geometry.get("unit_kind") not in (
-        "measured_mm", "illustrative"
-    ):
-        errors.append(f"{label} A 级 geometry 须声明已知 unit_kind（单位齐全）")
     return errors
 
 
@@ -480,11 +538,16 @@ def validate_consistency(data: dict) -> list[str]:
                     errors.append(f"illustrative 几何字段名不得带 _mm：{k!r}（{obj.get('note', '')}）")
         elif kind == "measured_mm":
             for k, v in obj.items():
-                if not isinstance(v, (int, float)) or isinstance(v, bool):
-                    continue
                 if k.endswith("_count") or k in ("count", "led_count"):
                     continue  # 计数不是尺寸
-                if not _MM_SUFFIX.search(k):
+                if _MM_SUFFIX.search(k):
+                    # 实测尺寸字段：必须是非负数值（与 Schema 层 patternProperties 同口径）
+                    if isinstance(v, bool) or not isinstance(v, (int, float)):
+                        errors.append(f"measured_mm 尺寸字段 {k!r} 必须是数值，实际 {v!r}")
+                    elif v < 0:
+                        errors.append(f"measured_mm 尺寸字段 {k!r} 不得为负：{v}")
+                    continue
+                if isinstance(v, (int, float)) and not isinstance(v, bool):
                     errors.append(f"measured_mm 数值字段必须带 _mm 后缀：{k!r}")
         elif kind is not None:
             errors.append(f"未知 unit_kind：{kind!r}")
