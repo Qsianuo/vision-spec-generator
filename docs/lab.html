@@ -1038,6 +1038,7 @@ let spots = [];      // {light, target, p, inward|dir0, half, w}
 let volumes = [];    // {mesh, mat, kind, alpha0}
 let emissives = [];      // LED 发光面：高亮、toneMapped:false
 let softEmissives = [];  // 柔光罩/漫射板：低亮、半透明
+let lampSurfaces = [];   // 灯体非发光件：关灯后回到「未通电」外观
 let dirLight = null;
 let hemi = null;
 let volSpec = null;
@@ -1065,8 +1066,17 @@ function lampColor() {
   return new T.Color(c[0], c[1], c[2]);
 }
 
-function addEmitter(p, opts) {
-  emitters.push({ p: p.clone(), inward: opts.inward || null, dir0: opts.dir0 || null,
+/* 灯体非发光件（乳白罩、漫射板、浅色内衬、半透外壳）在关灯后应当像「未通电的塑料件」，
+   而不是继续被造型光与环境反射打成一块白。这里只记开灯时的基准色与环境反射系数，
+   由 updatePower() 按开关切换；不碰环境光、不碰全局曝光、不动工件与机台的照明。 */
+function markLampBody(mat, offK) {
+  mat.userData.onColor = mat.color.clone();
+  mat.userData.onEnv = mat.envMapIntensity === undefined ? 1 : mat.envMapIntensity;
+  mat.userData.offK = offK === undefined ? 0.30 : offK;
+  lampSurfaces.push(mat);
+  return mat;
+}
+function addEmitter(p, opts) {  emitters.push({ p: p.clone(), inward: opts.inward || null, dir0: opts.dir0 || null,
     half: opts.half, w: opts.w === undefined ? 1 : opts.w });
 }
 function addSpot(p, opts) {
@@ -1119,6 +1129,7 @@ function buildLightModel(geo) {
   lightGroup.add(volumeGroup);
   clearGroup(volumeGroup);
   emitters = []; spots = []; volumes = []; emissives = []; softEmissives = []; volSpec = null;
+  lampSurfaces = [];
   dirLight = null; hemi = null;
 
   const shape = geo.shape;
@@ -1210,8 +1221,8 @@ function buildLightModel(geo) {
     const face = new T.Mesh(new T.PlaneGeometry(PW - 0.12, PD - 0.12), faceMat);
     face.rotation.x = -Math.PI / 2; face.position.y = BH + 0.004; g.add(face);
     const diff = new T.Mesh(new T.PlaneGeometry(PW - 0.07, PD - 0.07),
-      new T.MeshStandardMaterial({ color: 0xf3f8f8, emissive: col.clone(), emissiveIntensity: 0.38,
-        transparent: true, opacity: 0.40, side: T.DoubleSide, roughness: 0.96 }));
+      markLampBody(new T.MeshStandardMaterial({ color: 0xf3f8f8, emissive: col.clone(), emissiveIntensity: 0.38,
+        transparent: true, opacity: 0.40, side: T.DoubleSide, roughness: 0.96 }), 0.26));
     diff.rotation.x = -Math.PI / 2; diff.position.y = BH + 0.009; g.add(diff);
     softEmissives.push(diff.material);
     // 窄边框压条：四边各一条，露出有效发光区
@@ -1254,7 +1265,7 @@ function buildLightModel(geo) {
     lightDim = { r: 0.34, mz: -0.21, top: 0.44 };
     const W = 0.42;
     const shell = new T.Mesh(new T.BoxGeometry(W, W, W),
-      new T.MeshStandardMaterial({ color: 0x2a3236, metalness: 0.8, roughness: 0.32, transparent: true, opacity: 0.28 }));
+      markLampBody(new T.MeshStandardMaterial({ color: 0x2a3236, metalness: 0.8, roughness: 0.32, transparent: true, opacity: 0.28 }), 0.60));
     shell.position.y = W / 2 + 0.02; g.add(shell);
     const edge = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(W, W, W)),
       new T.LineBasicMaterial({ color: 0x7fb2ad, transparent: true, opacity: 0.45 }));
@@ -1290,14 +1301,14 @@ function buildLightModel(geo) {
     // 外壳：深灰铝壳，半透明以便看见腔体结构
     const outer = new T.Mesh(
       new T.SphereGeometry(R, 48, 26, 0, Math.PI * 2, holeT, Math.PI / 2 - holeT),
-      new T.MeshStandardMaterial({ color: 0xdbe7e7, metalness: 0.25, roughness: 0.58,
-        transparent: true, opacity: 0.30, side: T.DoubleSide }));
+      markLampBody(new T.MeshStandardMaterial({ color: 0xdbe7e7, metalness: 0.25, roughness: 0.58,
+        transparent: true, opacity: 0.30, side: T.DoubleSide }), 0.34));
     outer.castShadow = true; g.add(outer);
     // 内壁：白色漫反射，光在腔内多次反射才均匀
     const inner = new T.Mesh(
       new T.SphereGeometry(R - 0.04, 48, 26, 0, Math.PI * 2, holeT, Math.PI / 2 - holeT),
-      new T.MeshStandardMaterial({ color: 0xf4f8f8, emissive: col.clone(), emissiveIntensity: 0.42,
-        roughness: 0.94, metalness: 0, transparent: true, opacity: 0.62, side: T.DoubleSide }));
+      markLampBody(new T.MeshStandardMaterial({ color: 0xf4f8f8, emissive: col.clone(), emissiveIntensity: 0.42,
+        roughness: 0.94, metalness: 0, transparent: true, opacity: 0.62, side: T.DoubleSide }), 0.26));
     // 内壁 = 受控的漫反射发光面：开关 / 亮度 / 色温统一由 updatePower 驱动。
     g.add(inner); softEmissives.push(inner.material); inner.material.userData.gain = 0.75;
     // 顶部镜头孔加强圈 + 底部裙边
@@ -1349,10 +1360,10 @@ function buildLightModel(geo) {
     // 拱顶是真开口：左右两片半拱，按缝宽反算缺口半角，镜头直接从缝里看下去。
     // 旧版是完整半圆筒只贴两条压条，等于没开洞，从上面看仍被壳挡住。
     const gapA = Math.asin(Math.min(0.92, (slotW / 2) / shellR));
-    const shellMat = new T.MeshStandardMaterial({ color: 0x2b3235, metalness: 0.58, roughness: 0.46,
-      transparent: true, opacity: 0.55, side: T.DoubleSide });
-    const linerMat = new T.MeshStandardMaterial({ color: 0xc6d0d0, emissive: col.clone(), emissiveIntensity: 0.30,
-      roughness: 0.95, metalness: 0, side: T.DoubleSide });
+    const shellMat = markLampBody(new T.MeshStandardMaterial({ color: 0x2b3235, metalness: 0.58, roughness: 0.46,
+      transparent: true, opacity: 0.55, side: T.DoubleSide }), 0.55);
+    const linerMat = markLampBody(new T.MeshStandardMaterial({ color: 0xc6d0d0, emissive: col.clone(), emissiveIntensity: 0.30,
+      roughness: 0.95, metalness: 0, side: T.DoubleSide }), 0.26);
     linerMat.userData.gain = 0.62;   // 内衬面积大，压低自发光，避免整罩过曝成一团白
     softEmissives.push(linerMat);
     for (const sgn of [-1, 1]) {
@@ -1538,12 +1549,29 @@ function updatePower() {
     // 关灯态在相机里读出来「还在亮」。gain 只调相对亮度，不改开关语义。
     m.emissiveIntensity = (S.on ? 0.5 + 2.8 * Math.pow(S.bright / 100, 1.2) : 0)
       * (m.userData.gain === undefined ? 1 : m.userData.gain);
+    // 发光面底色同样要跟着开关走：这些面是 toneMapped:false 的近白材质，
+    // 即使 emissiveIntensity 归零，白底色仍会被造型光照成纯白（面光源关灯后整块发白）。
+    if (!m.userData.onColor) m.userData.onColor = m.color.clone();
+    if (S.on) m.color.copy(m.userData.onColor);
+    else m.color.copy(m.userData.onColor).multiplyScalar(0.05);
   }
   for (const m of softEmissives) {
     m.emissive.copy(col);
     m.emissiveIntensity = S.on
       ? (0.08 + 0.42 * Math.pow(S.bright / 100, 1.2)) * (m.userData.gain === undefined ? 1 : m.userData.gain)
       : 0;
+  }
+  // 灯体非发光件：关灯后回到「未通电」外观（自有反照率与环境反射一起降下来）。
+  // 这一条只作用在灯具本体的材质上，工件、机台与场景环境照明一律不动，
+  // 也不靠改 toneMappingExposure / Bloom 阈值去掩盖。
+  for (const m of lampSurfaces) {
+    if (S.on) {
+      m.color.copy(m.userData.onColor);
+      m.envMapIntensity = m.userData.onEnv;
+    } else {
+      m.color.copy(m.userData.onColor).multiplyScalar(m.userData.offK);
+      m.envMapIntensity = m.userData.onEnv * 0.22;
+    }
   }
   // 显示层光晕：只由「开关 / 亮度 / 灯色」驱动，与 spots/dirLight/hemi/analyse 完全无关。
   // color 用未混合白的 lampColor()，色温 3000/5000/6500K 与红绿蓝滤色都能直读；
