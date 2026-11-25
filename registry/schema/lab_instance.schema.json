@@ -28,6 +28,7 @@
     },
     "baseline_orientation": {
       "type": "object",
+      "description": "机械安装基准。yaw_base_deg = 默认方位角；pitch_base_deg = 灯体安装基准面相对样品表面的倾角，0 表示与样品表面平行（默认 0°）。光束方向角另见 default_tilt_deg / allowed_tilt_range_deg，两者不得混用。",
       "additionalProperties": false,
       "required": ["yaw_base_deg", "pitch_base_deg"],
       "properties": {

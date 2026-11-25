@@ -185,18 +185,19 @@ def _structure_only_errors(inst: dict, type_id: str, inst_schema: dict,
     else:
         errors.append(f"{type_id}.allowed_azimuth_range_deg 非二元区间（仅结构校验）")
 
-    # baseline_orientation 与 default_tilt_deg 自洽（安装基准姿态即默认倾角）。
+    # baseline_orientation 是机械安装基准：灯体安装参考面与样品表面平行即 0°。
+    # 光束方向角（default_tilt_deg）不再与它绑定 —— 两者混用正是本轮要拆开的语义。
+    # 任何非 0 的机械姿态都属于「特例」，必须在 pending_review 里声明待核的产品依据。
     baseline = inst.get("baseline_orientation")
     if isinstance(baseline, dict):
         pitch = baseline.get("pitch_base_deg")
-        tilt = inst.get("default_tilt_deg")
-        if (isinstance(pitch, (int, float)) and not isinstance(pitch, bool)
-                and isinstance(tilt, (int, float)) and not isinstance(tilt, bool)
-                and pitch != tilt):
-            errors.append(
-                f"{type_id}.baseline_orientation.pitch_base_deg={pitch} != "
-                f"default_tilt_deg={tilt}（无旧值对照，仅结构校验）"
-            )
+        pending = inst.get("pending_review") or []
+        if isinstance(pitch, (int, float)) and not isinstance(pitch, bool):
+            if pitch != 0 and "baseline_orientation" not in pending:
+                errors.append(
+                    f"{type_id}.baseline_orientation.pitch_base_deg={pitch} 非 0，"
+                    f"且未在 pending_review 声明产品依据（机械基准默认 0°）"
+                )
 
     # pending_review 元素必须是 Registry 自身已声明的字段名。
     pending = inst.get("pending_review", []) or []

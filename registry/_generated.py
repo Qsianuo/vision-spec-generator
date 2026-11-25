@@ -26,7 +26,7 @@ _BUNDLE_JSON = r'''{
         90
       ],
       "baseline_orientation": {
-        "pitch_base_deg": 78.0,
+        "pitch_base_deg": 0.0,
         "yaw_base_deg": 0.0
       },
       "default_azimuth_deg": 0,
@@ -62,7 +62,7 @@ _BUNDLE_JSON = r'''{
         90
       ],
       "baseline_orientation": {
-        "pitch_base_deg": 78.0,
+        "pitch_base_deg": 0.0,
         "yaw_base_deg": 0.0
       },
       "default_azimuth_deg": 0,
@@ -98,7 +98,7 @@ _BUNDLE_JSON = r'''{
         90
       ],
       "baseline_orientation": {
-        "pitch_base_deg": 90.0,
+        "pitch_base_deg": 0.0,
         "yaw_base_deg": 0.0
       },
       "default_azimuth_deg": 0,
@@ -134,7 +134,7 @@ _BUNDLE_JSON = r'''{
         90
       ],
       "baseline_orientation": {
-        "pitch_base_deg": 90.0,
+        "pitch_base_deg": 0.0,
         "yaw_base_deg": 0.0
       },
       "default_azimuth_deg": 0,
@@ -170,7 +170,7 @@ _BUNDLE_JSON = r'''{
         90
       ],
       "baseline_orientation": {
-        "pitch_base_deg": 90.0,
+        "pitch_base_deg": 0.0,
         "yaw_base_deg": 0.0
       },
       "default_azimuth_deg": 0,
@@ -208,7 +208,7 @@ _BUNDLE_JSON = r'''{
         90
       ],
       "baseline_orientation": {
-        "pitch_base_deg": 90.0,
+        "pitch_base_deg": 0.0,
         "yaw_base_deg": 0.0
       },
       "default_azimuth_deg": 0,
@@ -244,7 +244,7 @@ _BUNDLE_JSON = r'''{
         90
       ],
       "baseline_orientation": {
-        "pitch_base_deg": 90.0,
+        "pitch_base_deg": 0.0,
         "yaw_base_deg": 0.0
       },
       "default_azimuth_deg": 0,

@@ -279,8 +279,11 @@ input[type=range]::-moz-range-thumb{width:13px; height:13px; border-radius:50%; 
           <input id="sHeight" type="range" min="40" max="200" step="5" value="80" />
         </div>
         <div class="control" id="wrapTilt">
-          <div class="control-head"><label for="sTilt">发光角（对水平面）</label><output id="oTilt">78°</output></div>
+          <div class="control-head"><label for="sTilt">光束方向角（对光轴）</label><output id="oTilt">78°</output></div>
           <input id="sTilt" type="range" min="20" max="90" step="1" value="78" />
+        </div>
+        <div class="control">
+          <div class="control-head"><label>机械安装角</label><output id="oMountPitch">0°</output></div>
         </div>
         <div class="control">
           <div class="control-head"><label for="sAzim">支架方位角</label><output id="oAzim">0°</output></div>
@@ -288,8 +291,10 @@ input[type=range]::-moz-range-thumb{width:13px; height:13px; border-radius:50%; 
         </div>
         <button class="btn-reset" id="btnReset">恢复该光源默认安装</button>
         <div class="note">
-          光源<b>固定挂在面阵相机支架上</b>，不做自由拖拽：高度由支架臂长决定，
-          灯珠内倾角决定光斑落在哪里。角度往下压到 30° 以下，光就飞出视野——这是真实的暗场。
+          光源<b>固定挂在面阵相机支架上</b>，不做自由拖拽：高度由支架臂长决定。
+          灯体机械安装角默认 <b>0°</b>（安装基准面与样品表面平行），
+          <b>光束方向角</b>单独调——它只改灯珠出光方向，不会把灯体或支架带歪。
+          光束角往下压到 30° 以下，光就飞出视野——这是真实的暗场。
         </div>
       </section>
 
@@ -379,6 +384,11 @@ const S = {
   wd: clamp(parseFloat(qs.get('wd')) || 160, 80, 400),
   on: true, bright: 75, tint: 'white', cct: 5000,
   h: 80, tilt: 78, azim: 0,
+  // 三种角度分开表达，不再混用一个 tilt：
+  //   mountPitch 机械安装角：灯体安装基准面与样品表面平行 = 0°（默认，例外需产品依据）
+  //   tilt       光束方向角：灯珠相对灯体基准面的出光方向（对光轴）
+  //   内部光学元件角（如同轴 45° 半反）只写在几何里，不参与这两个角
+  mountPitch: 0,
   exposure: 1.0, lockView: false, view: 'rig',
   beam: true, fovBox: true, hardware: true,
 };
@@ -1489,7 +1499,9 @@ function applyMount() {
   const onTable = shape === 'panel';
   const y = shape === 'coax' ? lensFront - 0.02 : (onTable ? 0 : S.h / U);
   lightGroup.position.set(0, y, 0);
-  lightGroup.rotation.y = S.azim * D2R;
+  // 机械姿态与光束方向分开：灯体只按 mountPitch（默认 0°，与样品面平行）和方位角摆放，
+  // 光束角改动只重算灯珠方向与光幕，不会把整个支架/灯体带歪。
+  lightGroup.rotation.set(S.mountPitch * D2R, S.azim * D2R, 0);
   // displayGlow 挂在 scene 上（避开 clearGroup 的几何 dispose），因此显式同步
   // 灯体坐标系：高度 / 方位角变化时 halo 始终贴着各自的发光面。
   displayGlow.position.copy(lightGroup.position);
@@ -1687,7 +1699,7 @@ function updateHud() {
   $('tkBright').textContent = '亮度 ' + Math.round(S.bright) + '%';
   $('tkTilt').textContent = d.tiltable ? ('光 ' + Math.round(S.tilt) + '°') : '光 —';
   $('tkTilt').className = 'token ' + (d.tiltable ? 'hi' : 'dim');
-  $('tkMount').textContent = 'H ' + Math.round(S.h) + ' · ' + Math.round(S.azim) + '°';
+  $('tkMount').textContent = 'H ' + Math.round(S.h) + ' · 位 ' + Math.round(S.azim) + '° · 装 ' + Math.round(S.mountPitch) + '°';
   $('tkCover').textContent = on ? ('覆盖 ' + pct + '%' + (metrics.uni ? ' · 均匀 ' + metrics.uni.toFixed(2) : '')) : '覆盖 —';
   $('tkCover').className = 'token ' + (!on ? 'dim' : pct >= 70 ? 'hi' : pct > 20 ? '' : 'warn');
 
@@ -1698,6 +1710,7 @@ function updateHud() {
   $('oCct').textContent = (S.tint === 'white' ? Math.round(S.cct) : '—') + ' K';
   $('oHeight').textContent = (lightGeo && lightGeo.shape === 'coax') ? '镜头前' : Math.round(S.h) + ' mm';
   $('oTilt').textContent = Math.round(S.tilt) + '°';
+  $('oMountPitch').textContent = Math.round(S.mountPitch) + '°';
   $('oAzim').textContent = Math.round(S.azim) + '°';
   $('oExpo').textContent = '×' + S.exposure.toFixed(1);
 
@@ -1905,6 +1918,7 @@ $('showHard').addEventListener('change', (e) => {
 $('btnReset').addEventListener('click', () => {
   const d = DEF[S.series] || DEF.RS;
   S.h = d.h; S.tilt = d.tilt; S.azim = 0; S.bright = 75; S.on = true;
+  S.mountPitch = 0;   // 机械基准：回到与样品面平行
   $('sHeight').value = S.h; $('sTilt').value = S.tilt; $('sAzim').value = 0;
   $('sBright').value = 75; $('sOn').checked = true;
   applyMount(); placeMainCam();
@@ -1981,7 +1995,7 @@ async function loadLight(series, keepMount) {
   const d = await fetchLab(series);
   if (!d || !d.ok) return;
   lightGeo = d.light;
-  if (d.mount && !keepMount) { S.h = d.mount.h; S.tilt = d.mount.tilt; }
+  if (d.mount && !keepMount) { S.h = d.mount.h; S.tilt = d.mount.tilt; S.mountPitch = d.mount.mount_pitch || 0; }
   if (lightGeo.shape === 'coax') S.h = 0;
   buildLightModel(lightGeo);
   syncControls(series);
@@ -2010,7 +2024,7 @@ async function boot() {
   });
 
   lightGeo = d.light;
-  if (d.mount) { S.h = d.mount.h; S.tilt = d.mount.tilt; }
+  if (d.mount) { S.h = d.mount.h; S.tilt = d.mount.tilt; S.mountPitch = d.mount.mount_pitch || 0; }
   if (lightGeo.shape === 'coax') S.h = 0;
 
   buildCamRig();

@@ -97,7 +97,8 @@
     var geo = lightGeometry(FORM_SHAPE[series], fovW, scan, form, series, defAngle);
 
     var base = LAB_MOUNT[series];
-    var mount = { h: base.h, h_range: base.h_range.slice(), tiltable: base.tiltable, tilt: defAngle };
+    var mount = { h: base.h, h_range: base.h_range.slice(), tiltable: base.tiltable, tilt: defAngle,
+                  mount_pitch: 0 };
 
     var fovDeg = 2 * Math.atan((fovW / 2.0) / wd) * 180 / Math.PI;
     var lights = Object.keys(LAB_LIGHTS).map(function (s) {

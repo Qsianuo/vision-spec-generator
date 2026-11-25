@@ -888,6 +888,16 @@ class TestRealityLevels(RegistryTestBase):
         self.assertEqual(validate_reality_levels(self.data), [])
         self.assertEqual(validate_consistency(self.data), [])
 
+    def test_mechanical_baseline_is_zero(self):
+        """P0：灯体安装基准面与样品表面平行 = 0°；光束方向角单独记在 default_tilt_deg。
+
+        两种角度不得混用：baseline_orientation.pitch_base_deg 描述机械姿态，
+        default_tilt_deg 描述出光方向。
+        """
+        for inst in self.data["lab_instances"]:
+            self.assertEqual(inst["baseline_orientation"]["pitch_base_deg"], 0.0, inst["instance_id"])
+            self.assertGreater(inst["default_tilt_deg"], 0, inst["instance_id"])
+
     def test_lab_instance_enum_contains_b(self):
         enum = self.schemas["lab_instances"]["properties"]["reality_level"]["enum"]
         self.assertEqual(sorted(enum), ["A", "B", "C"])

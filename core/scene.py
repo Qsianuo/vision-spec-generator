@@ -44,7 +44,11 @@ LAB_LIGHTS = {
 }
 
 # 安装参数：光源一律固定在相机支架上，只有支架臂长（= 光源到工件距离）
-# 与灯珠内倾角可调。h 是光源发光面到工件上表面的毫米数，不是工作距离。
+# 与光束方向角可调。h 是光源发光面到工件上表面的毫米数，不是工作距离。
+# 角度语义（三种角度不得混用）：
+#   tilt      = 光束方向角，灯珠相对灯体基准面的出光方向
+#   mount_pitch = 机械安装角，灯体安装基准面相对样品表面的倾角，默认 0°（与样品面平行）
+#   内部光学元件角（如同轴光的 45° 半反）只写在几何里，不参与上面两个角
 LAB_MOUNT = {
     "RS":   {"h": 80,  "h_range": [40, 200], "tiltable": True},
     "2BS":  {"h": 70,  "h_range": [40, 200], "tiltable": True},
@@ -84,6 +88,8 @@ def build_lab(series: str = "RS", fov_w: float = 15.0, fov_h: float = 12.0,
     geo = _light_geometry(light, fov_w, scan)
     mount = dict(LAB_MOUNT.get(series, LAB_MOUNT["RS"]))
     mount["tilt"] = def_angle
+    # 机械安装角与光束方向角分开发给前端：默认 0° = 灯体安装基准面与样品表面平行
+    mount["mount_pitch"] = 0
     # 相机视场角：由视野宽与工作距离反推，页面小窗口按这个真值出图
     fov_deg = 2 * math.degrees(math.atan((fov_w / 2.0) / wd))
     return {
