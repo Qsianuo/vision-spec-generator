@@ -162,8 +162,8 @@ _BUNDLE_JSON = r'''{
         180
       ],
       "allowed_h_range_mm": [
-        40,
-        400
+        20,
+        120
       ],
       "allowed_tilt_range_deg": [
         90,
@@ -174,20 +174,20 @@ _BUNDLE_JSON = r'''{
         "yaw_base_deg": 0.0
       },
       "default_azimuth_deg": 0,
-      "default_h_mm": 150,
+      "default_h_mm": 30,
       "default_tilt_deg": 90,
       "enabled_default": true,
       "instance_id": "LAB-01/CO",
       "model_id": "UNVERIFIED::CO",
       "mount_point": {
-        "note": "x/z 为光轴基准；y_u = 出光口高度 h/10（U=10），块体吊在安装面下方",
+        "note": "x/z 为光轴基准；y_u = 出光口高度 h/10（U=10），块体长在出光口上方",
         "unit_kind": "illustrative",
         "x_u": 0.0,
-        "y_u": 15.0,
+        "y_u": 3.0,
         "z_u": 0.0
       },
       "mount_type": "top_bracket",
-      "note": "同轴光挂支架，安装高度与其他灯型同一套滑块；默认在镜头前端下方 10 mm，块体吊在安装面下方",
+      "note": "OPT-COH30 高精度同轴光：外形 32×31×32 mm、发光窗口 25×24 mm、光源工作距离 30 mm；挂支架，块体长在出光口上方",
       "pending_review": [],
       "power_channel": null,
       "reality_level": "C"
@@ -583,7 +583,7 @@ _BUNDLE_JSON = r'''{
       "type_id": "CO",
       "vendor": null,
       "warnings": [
-        "结构示意 · 非真实产品型号"
+        "结构示意 · 按 OPT COH 系列样本外形建模（32×31×32 mm / 窗口 25×24 mm / 光源 WD 30 mm），未核验具体型号与光度数据"
       ]
     },
     {

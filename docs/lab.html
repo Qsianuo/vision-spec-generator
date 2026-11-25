@@ -399,7 +399,7 @@ const DEF = {
   '2BS':{ h: 70,  tilt: 78, tiltable: true,  range: [40, 200] },
   HFS:  { h: 110, tilt: 90, tiltable: false, range: [50, 220] },
   PHFS: { h: 110, tilt: 90, tiltable: false, range: [50, 220] },
-  CO:   { h: 150, tilt: 90, tiltable: false, range: [40, 400] },
+  CO:   { h: 30,  tilt: 90, tiltable: false, range: [20, 120] },
   DS:   { h: 26,  tilt: 90, tiltable: false, range: [14, 70] },
   TUG:  { h: 30,  tilt: 90, tiltable: false, range: [16, 70] },
 };
@@ -1278,43 +1278,61 @@ function buildLightModel(geo) {
     volSpecs = [];                                     // 背光不画光幕柱体
 
   } else if (shape === 'coax') {
-    // 同轴光块挂在支架上，安装高度与其他灯型共用「光源到工件」滑块：
-    // 组原点 = 安装面（滑块读数处），块体整体吊在原点下方，出光口在块体底面。
-    // 默认 h=160 mm 时块体正好落在镜头前端下方，不再埋进镜筒里；
-    // 往下调就是贴近工件（会挡镜头视野，属用户可预期的取舍）。
-    const W = 0.9, WT = 0.12;                          // 外壳边长 / 壁厚
-    lightDim = { r: 0.5, mz: -W / 2, top: 0.02, w: W };
-    const cyc = -W / 2 - 0.02;                         // 块体中心（安装面下方）
-    // 四壁围成方筒：中间必须留通光孔 —— 真实同轴块是空腔，相机从中间看下去。
-    // 做成实心方块的话，一旦把高度往下调就会把镜头视野整个挡住。
-    const wallMat = markLampBody(new T.MeshStandardMaterial({ color: 0x2a3236, metalness: 0.7, roughness: 0.36 }), 0.60);
+    // OPT 高精度同轴光 COH 系列（资料：OPT-COH30 尺寸图，见 docs/opt-light-catalog.md）
+    //   外形 32 × 31 × 32 mm；底部发光窗口 25 × 24 mm；内窗 15 × 15；
+    //   剖面自上而下：外壳 / 散热片 / 电路板 / 插件 LED / 扩散板 / 45° 分光镜 / 增透镜
+    //   顶部开口露出分光镜，相机从顶部看进去；LED 从 −X 侧入射，经 45° 分光镜折 90° 向下。
+    //   组原点 = 出光口所在平面（滑块读数即出光口到工件），块体整体长在原点上方。
+    const W = 3.2, H = 3.1, D = 3.2;        // 32 × 31 × 32 mm（U=10 → 1 单位 = 10 mm）
+    const WL = 2.5, WD = 2.4;               // 发光窗口 25 × 24 mm
+    const WT = 0.2;                         // 壁厚 2 mm
+    lightDim = { r: W * 0.55, mz: -D / 2, top: H + 0.04, w: W };
+    const wallMat = markLampBody(new T.MeshStandardMaterial({ color: 0x242a2d, metalness: 0.55, roughness: 0.5 }), 0.60);
+    // 四壁：中间是空腔，相机从顶部开口看进去
     for (const s of [-1, 1]) {
-      boxAt(WT, W, W, wallMat, s * (W / 2 - WT / 2), cyc, 0, g);
-      boxAt(W - 2 * WT, W, WT, wallMat, 0, cyc, s * (W / 2 - WT / 2), g);
+      boxAt(WT, H, D, wallMat, s * (W / 2 - WT / 2), H / 2, 0, g);
+      boxAt(W - 2 * WT, H, WT, wallMat, 0, H / 2, s * (D / 2 - WT / 2), g);
     }
-    const edge = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(W, W, W)),
-      new T.LineBasicMaterial({ color: 0x7fb2ad, transparent: true, opacity: 0.45 }));
-    edge.position.y = cyc; g.add(edge);
-    // 内部 45° 半反片：侧向进光折转 90° 后沿光轴向下，相机从背面透过它取像
-    const mirror = new T.Mesh(new T.PlaneGeometry(W * 0.66, W * 0.66), MAT.glass);
-    mirror.rotation.set(Math.PI / 2, 0, Math.PI / 4);
-    mirror.position.y = cyc; g.add(mirror);
-    const src = new T.Mesh(new T.PlaneGeometry(W * 0.5, W * 0.5), emitMat);
-    src.position.set(-W / 2 + 0.02, cyc, 0); src.rotation.y = Math.PI / 2; g.add(src);
-    const port = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.18, 16), MAT.body);
-    port.rotation.z = Math.PI / 2; port.position.set(W / 2 + 0.06, cyc, 0); g.add(port);
-    const apY = -W - 0.02;                            // 出光口 = 块体底面
-    const ap = new T.Mesh(new T.TorusGeometry(0.15, 0.02, 8, 32), MAT.body);
-    ap.rotation.x = Math.PI / 2; ap.position.y = apY; g.add(ap);
-    addEmitter(new T.Vector3(0, apY, 0), { dir0: DOWN, half: 0.16, w: 1 });
-    addSpot(new T.Vector3(0, apY - 0.01, 0), { dir0: DOWN, half: 0.19, w: 1.3 });
+    // 顶部框 + 4×M4 安装孔（孔距 15 mm）
+    boxAt(W, 0.12, WT, wallMat, 0, H - 0.06, -(D / 2 - WT / 2), g);
+    boxAt(W, 0.12, WT, wallMat, 0, H - 0.06, D / 2 - WT / 2, g);
+    for (const sx of [-1, 1]) for (const sz of [-1, 1])
+      cylAt(0.09, 0.14, MAT.dark, sx * 0.75, H - 0.05, sz * 0.75, 'y', g);
+    // 45° 分光镜：法线指向 (−1,−1,0)/√2，把 −X 侧的光折成竖直向下
+    const mirror = new T.Mesh(new T.PlaneGeometry(WL * 0.92, WD * 0.92), MAT.glass);
+    mirror.quaternion.setFromUnitVectors(new T.Vector3(0, 0, 1), new T.Vector3(-1, -1, 0).normalize());
+    mirror.position.set(0, H * 0.52, 0); g.add(mirror);
+    // 扩散板 + 插件 LED 阵列：贴在 −X 内壁
+    const diffuser = new T.Mesh(new T.PlaneGeometry(D * 0.86, H * 0.62),
+      new T.MeshStandardMaterial({ color: 0xf2f6f6, emissive: col.clone(), emissiveIntensity: 0.3,
+        roughness: 0.95, metalness: 0, side: T.DoubleSide, transparent: true, opacity: 0.85 }));
+    diffuser.material.userData.gain = 0.5;
+    markLampBody(diffuser.material, 0.3);
+    softEmissives.push(diffuser.material);
+    diffuser.rotation.y = Math.PI / 2;
+    diffuser.position.set(-W / 2 + WT + 0.02, H * 0.55, 0); g.add(diffuser);
+    const led = new T.Mesh(new T.PlaneGeometry(D * 0.8, H * 0.56), emitMat);
+    led.rotation.y = Math.PI / 2;
+    led.position.set(-W / 2 + WT + 0.05, H * 0.55, 0); g.add(led);
+    // 增透镜（出光口保护玻璃）：嵌在底部窗口内
+    const win = new T.Mesh(new T.PlaneGeometry(WL, WD), MAT.glass);
+    win.rotation.x = -Math.PI / 2; win.position.y = 0.04; g.add(win);
+    // 侧面电源接头（JST SMR-02V-B）+ 线缆弯出
+    const port = new T.Mesh(new T.CylinderGeometry(0.16, 0.16, 0.26, 16), MAT.body);
+    port.rotation.z = Math.PI / 2; port.position.set(W / 2 + 0.1, H * 0.55, -D * 0.22); g.add(port);
+    const cable = new T.Mesh(new T.CylinderGeometry(0.075, 0.075, 0.9, 10), MAT.dark);
+    cable.rotation.z = Math.PI / 2 - 0.5;
+    cable.position.set(W / 2 + 0.5, H * 0.55 - 0.25, -D * 0.22); g.add(cable);
+    // 出光：口径按 25 × 24 窗口，向下
+    addEmitter(new T.Vector3(0, 0.05, 0), { dir0: DOWN, half: 0.30, w: 1 });
+    addSpot(new T.Vector3(0, 0.06, 0), { dir0: DOWN, half: 0.34, w: 1.3 });
     const dl = new T.DirectionalLight(0xffffff, 0);
     const tg = new T.Object3D(); tg.position.set(0, -1, 0);
     lightGroup.add(dl); lightGroup.add(tg); dl.target = tg;
     dirLight = dl;
     // 显示层光晕：只在出光口下方一小圈，不画从灯具垂到工件的整条光柱
-    haloSpecs.push({ x: 0, y: apY - 0.12, z: 0, w: W * 1.6, h: W * 1.6, strength: 0.55 });
-    haloSpecs.push({ x: 0, y: apY - 0.30, z: 0, w: W * 1.0, h: W * 1.0, strength: 0.25 });
+    haloSpecs.push({ x: 0, y: -0.14, z: 0, w: W * 1.1, h: W * 1.1, strength: 0.45 });
+    haloSpecs.push({ x: 0, y: -0.36, z: 0, w: W * 0.8, h: W * 0.8, strength: 0.20 });
     volSpecs = [];
 
   } else if (shape === 'dome') {
@@ -1520,8 +1538,9 @@ function applyMount() {
   // 同轴光也挂在支架上，安装高度与其他灯型同一套滑块。
   // h 对所有灯型都表示「出光口到工件」：同轴块吊在安装面下方，
   // 所以组原点要抬高一个块体厚度，出光口才落在 h 上。
-  const coaxDepth = shape === 'coax' ? (((lightDim && lightDim.w) || 0.9) + 0.02) : 0;
-  const y = onTable ? 0 : (S.h + coaxDepth) / U;
+  // 同轴光的组原点就是出光口所在平面（块体长在原点上方），
+  // 因此不需要额外补偿，h 与其他灯型一样直接读「出光口到工件」。
+  const y = onTable ? 0 : S.h / U;
   lightGroup.position.set(0, y, 0);
   // 机械姿态与光束方向分开：灯体只按 mountPitch（默认 0°，与样品面平行）和方位角摆放，
   // 光束角改动只重算灯珠方向与光幕，不会把整个支架/灯体带歪。
