@@ -162,8 +162,8 @@ _BUNDLE_JSON = r'''{
         180
       ],
       "allowed_h_range_mm": [
-        0,
-        0
+        40,
+        400
       ],
       "allowed_tilt_range_deg": [
         90,
@@ -174,23 +174,21 @@ _BUNDLE_JSON = r'''{
         "yaw_base_deg": 0.0
       },
       "default_azimuth_deg": 0,
-      "default_h_mm": 0,
+      "default_h_mm": 150,
       "default_tilt_deg": 90,
       "enabled_default": true,
       "instance_id": "LAB-01/CO",
       "model_id": "UNVERIFIED::CO",
       "mount_point": {
-        "note": "同轴光挂镜头前端，y_u=0 为占位，实际位姿由镜头 WD 决定",
+        "note": "x/z 为光轴基准；y_u = 出光口高度 h/10（U=10），块体吊在安装面下方",
         "unit_kind": "illustrative",
         "x_u": 0.0,
-        "y_u": 0.0,
+        "y_u": 15.0,
         "z_u": 0.0
       },
-      "mount_type": "coax_front",
-      "note": "同轴光，无独立安装高度（h 固定 0），挂镜头前端",
-      "pending_review": [
-        "mount_point"
-      ],
+      "mount_type": "top_bracket",
+      "note": "同轴光挂支架，安装高度与其他灯型同一套滑块；默认在镜头前端下方 10 mm，块体吊在安装面下方",
+      "pending_review": [],
       "power_channel": null,
       "reality_level": "C"
     },
@@ -818,7 +816,7 @@ _BUNDLE_JSON = r'''{
     },
     {
       "allowed_install_types": [
-        "coax_front"
+        "top_bracket"
       ],
       "emitting_semantics": "axial_coax",
       "form_label": "同轴光",

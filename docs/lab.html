@@ -399,7 +399,7 @@ const DEF = {
   '2BS':{ h: 70,  tilt: 78, tiltable: true,  range: [40, 200] },
   HFS:  { h: 110, tilt: 90, tiltable: false, range: [50, 220] },
   PHFS: { h: 110, tilt: 90, tiltable: false, range: [50, 220] },
-  CO:   { h: 0,   tilt: 90, tiltable: false, range: [0, 0] },
+  CO:   { h: 150, tilt: 90, tiltable: false, range: [40, 400] },
   DS:   { h: 26,  tilt: 90, tiltable: false, range: [14, 70] },
   TUG:  { h: 30,  tilt: 90, tiltable: false, range: [16, 70] },
 };
@@ -1278,40 +1278,44 @@ function buildLightModel(geo) {
     volSpecs = [];                                     // 背光不画光幕柱体
 
   } else if (shape === 'coax') {
-    // 同轴光挂在镜头前端：壳体尺寸按镜头口径来（旧版 0.42 只有镜头 40%，
-    // 且整体被埋进镜筒里，从外面只看得到一条细光柱）。这里壳体与镜头同量级、
-    // 顶部加一圈抱箍咬住镜筒，光轴与镜头共轴。
-    const W = 0.9;
-    lightDim = { r: 0.5, mz: -W / 2, top: W + 0.02, w: W };
-    const shell = new T.Mesh(new T.BoxGeometry(W, W, W),
-      markLampBody(new T.MeshStandardMaterial({ color: 0x2a3236, metalness: 0.7, roughness: 0.36, transparent: true, opacity: 0.34 }), 0.60));
-    shell.position.y = W / 2 + 0.02; g.add(shell);
+    // 同轴光块挂在支架上，安装高度与其他灯型共用「光源到工件」滑块：
+    // 组原点 = 安装面（滑块读数处），块体整体吊在原点下方，出光口在块体底面。
+    // 默认 h=160 mm 时块体正好落在镜头前端下方，不再埋进镜筒里；
+    // 往下调就是贴近工件（会挡镜头视野，属用户可预期的取舍）。
+    const W = 0.9, WT = 0.12;                          // 外壳边长 / 壁厚
+    lightDim = { r: 0.5, mz: -W / 2, top: 0.02, w: W };
+    const cyc = -W / 2 - 0.02;                         // 块体中心（安装面下方）
+    // 四壁围成方筒：中间必须留通光孔 —— 真实同轴块是空腔，相机从中间看下去。
+    // 做成实心方块的话，一旦把高度往下调就会把镜头视野整个挡住。
+    const wallMat = markLampBody(new T.MeshStandardMaterial({ color: 0x2a3236, metalness: 0.7, roughness: 0.36 }), 0.60);
+    for (const s of [-1, 1]) {
+      boxAt(WT, W, W, wallMat, s * (W / 2 - WT / 2), cyc, 0, g);
+      boxAt(W - 2 * WT, W, WT, wallMat, 0, cyc, s * (W / 2 - WT / 2), g);
+    }
     const edge = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(W, W, W)),
       new T.LineBasicMaterial({ color: 0x7fb2ad, transparent: true, opacity: 0.45 }));
-    edge.position.y = W / 2 + 0.02; g.add(edge);
-    // 抱箍：套住镜筒，读作「卡在镜头前端」而不是悬空
-    const collar = new T.Mesh(new T.CylinderGeometry(0.60, 0.60, 0.24, 28), MAT.body);
-    collar.position.y = W + 0.12; collar.castShadow = true; g.add(collar);
-    const mirror = new T.Mesh(new T.PlaneGeometry(W * 0.76, W * 0.76), MAT.glass);
+    edge.position.y = cyc; g.add(edge);
+    // 内部 45° 半反片：侧向进光折转 90° 后沿光轴向下，相机从背面透过它取像
+    const mirror = new T.Mesh(new T.PlaneGeometry(W * 0.66, W * 0.66), MAT.glass);
     mirror.rotation.set(Math.PI / 2, 0, Math.PI / 4);
-    mirror.position.y = W / 2; g.add(mirror);
-    const src = new T.Mesh(new T.PlaneGeometry(W * 0.56, W * 0.56), emitMat);
-    src.position.set(-W / 2 + 0.01, W / 2, 0); src.rotation.y = Math.PI / 2; g.add(src);
+    mirror.position.y = cyc; g.add(mirror);
+    const src = new T.Mesh(new T.PlaneGeometry(W * 0.5, W * 0.5), emitMat);
+    src.position.set(-W / 2 + 0.02, cyc, 0); src.rotation.y = Math.PI / 2; g.add(src);
     const port = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.18, 16), MAT.body);
-    port.rotation.z = Math.PI / 2; port.position.set(W / 2 + 0.06, W / 2, 0); g.add(port);
+    port.rotation.z = Math.PI / 2; port.position.set(W / 2 + 0.06, cyc, 0); g.add(port);
+    const apY = -W - 0.02;                            // 出光口 = 块体底面
     const ap = new T.Mesh(new T.TorusGeometry(0.15, 0.02, 8, 32), MAT.body);
-    ap.rotation.x = Math.PI / 2; ap.position.y = 0.004; g.add(ap);
-    addEmitter(new T.Vector3(0, 0, 0), { dir0: DOWN, half: 0.16, w: 1 });
-    addSpot(new T.Vector3(0, 0.01, 0), { dir0: DOWN, half: 0.19, w: 1.3 });
+    ap.rotation.x = Math.PI / 2; ap.position.y = apY; g.add(ap);
+    addEmitter(new T.Vector3(0, apY, 0), { dir0: DOWN, half: 0.16, w: 1 });
+    addSpot(new T.Vector3(0, apY - 0.01, 0), { dir0: DOWN, half: 0.19, w: 1.3 });
     const dl = new T.DirectionalLight(0xffffff, 0);
     const tg = new T.Object3D(); tg.position.set(0, -1, 0);
     lightGroup.add(dl); lightGroup.add(tg); dl.target = tg;
     dirLight = dl;
-    // 显示层光晕：同轴光发光面在壳体内部（被外壳挡住），
-    // 只保留出光口附近一小圈很淡的溢出光，不画成从镜头垂到工件的整条光柱。
-    haloSpecs.push({ x: 0, y: -0.12, z: 0, w: W * 1.6, h: W * 1.6, strength: 0.55 });
-    haloSpecs.push({ x: 0, y: -0.30, z: 0, w: W * 1.0, h: W * 1.0, strength: 0.25 });
-    volSpecs = [{ kind: 'curtain', rTop: 0.18, alpha: 0.20, maxH: 0.9 }];
+    // 显示层光晕：只在出光口下方一小圈，不画从灯具垂到工件的整条光柱
+    haloSpecs.push({ x: 0, y: apY - 0.12, z: 0, w: W * 1.6, h: W * 1.6, strength: 0.55 });
+    haloSpecs.push({ x: 0, y: apY - 0.30, z: 0, w: W * 1.0, h: W * 1.0, strength: 0.25 });
+    volSpecs = [];
 
   } else if (shape === 'dome') {
     const R = clamp(fw * 0.8 + 14, 26, 52) / U;
@@ -1513,9 +1517,11 @@ function applyMount() {
   // 面光源是背光位：箱体坐在台面上（y=0），发光面朝上，
   // 工件整体抬到发光面上方；否则箱体会陷进台板、工件又埋进箱体。
   const onTable = shape === 'panel';
-  // 同轴光：壳体整体挂在镜头前端下方（旧版把壳体埋进镜筒，外面只看得到一条光柱）
-  const coaxW = (lightDim && lightDim.w) || 0.9;
-  const y = shape === 'coax' ? lensFront - coaxW - 0.06 : (onTable ? 0 : S.h / U);
+  // 同轴光也挂在支架上，安装高度与其他灯型同一套滑块。
+  // h 对所有灯型都表示「出光口到工件」：同轴块吊在安装面下方，
+  // 所以组原点要抬高一个块体厚度，出光口才落在 h 上。
+  const coaxDepth = shape === 'coax' ? (((lightDim && lightDim.w) || 0.9) + 0.02) : 0;
+  const y = onTable ? 0 : (S.h + coaxDepth) / U;
   lightGroup.position.set(0, y, 0);
   // 机械姿态与光束方向分开：灯体只按 mountPitch（默认 0°，与样品面平行）和方位角摆放，
   // 光束角改动只重算灯珠方向与光幕，不会把整个支架/灯体带歪。
@@ -1746,7 +1752,7 @@ function updateHud() {
 
   $('oBright').textContent = Math.round(S.bright) + ' %';
   $('oCct').textContent = (S.tint === 'white' ? Math.round(S.cct) : '—') + ' K';
-  $('oHeight').textContent = (lightGeo && lightGeo.shape === 'coax') ? '镜头前' : Math.round(S.h) + ' mm';
+  $('oHeight').textContent = Math.round(S.h) + ' mm';
   $('oTilt').textContent = Math.round(S.tilt) + '°';
   $('oMountPitch').textContent = Math.round(S.mountPitch) + '°';
   $('oAzim').textContent = Math.round(S.azim) + '°';
@@ -1797,7 +1803,7 @@ function placeMainCam() {
     halfW = STAND.w * 0.52;
     el = 0.52;
   } else {
-    const yL = lightGeo && lightGeo.shape === 'coax' ? lensFront : S.h / U;
+    const yL = S.h / U;
     top = Math.max(yL + 2.4, 5);
     bottom = -2.4;
     halfW = lightDim ? Math.min(lightDim.r, 6) : 1;
@@ -2032,7 +2038,6 @@ async function loadLight(series, keepMount) {
   if (!d || !d.ok) return;
   lightGeo = d.light;
   if (d.mount && !keepMount) { S.h = d.mount.h; S.tilt = d.mount.tilt; S.mountPitch = d.mount.mount_pitch || 0; }
-  if (lightGeo.shape === 'coax') S.h = 0;
   buildLightModel(lightGeo);
   syncControls(series);
   document.querySelectorAll('.light-card').forEach(c => c.classList.toggle('active', c.dataset.series === series));
@@ -2061,7 +2066,6 @@ async function boot() {
 
   lightGeo = d.light;
   if (d.mount) { S.h = d.mount.h; S.tilt = d.mount.tilt; S.mountPitch = d.mount.mount_pitch || 0; }
-  if (lightGeo.shape === 'coax') S.h = 0;
 
   buildCamRig();
   buildLightModel(lightGeo);

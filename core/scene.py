@@ -54,7 +54,7 @@ LAB_MOUNT = {
     "2BS":  {"h": 70,  "h_range": [40, 200], "tiltable": True},
     "HFS":  {"h": 110, "h_range": [50, 220], "tiltable": False},
     "PHFS": {"h": 110, "h_range": [50, 220], "tiltable": False},
-    "CO":   {"h": 0,   "h_range": [0, 0],    "tiltable": False},
+    "CO":   {"h": 150, "h_range": [40, 400], "tiltable": False},
     "DS":   {"h": 26,  "h_range": [14, 70],  "tiltable": False},
     "TUG":  {"h": 30,  "h_range": [16, 70],  "tiltable": False},
 }
@@ -90,6 +90,9 @@ def build_lab(series: str = "RS", fov_w: float = 15.0, fov_h: float = 12.0,
     mount["tilt"] = def_angle
     # 机械安装角与光束方向角分开发给前端：默认 0° = 灯体安装基准面与样品表面平行
     mount["mount_pitch"] = 0
+    if series == "CO":
+        # 同轴光与其他灯型共用安装高度：默认落在镜头前端下方 10 mm（块体吊在安装面下）
+        mount["h"] = int(_clamp(round(wd) - 10, mount["h_range"][0], mount["h_range"][1]))
     # 相机视场角：由视野宽与工作距离反推，页面小窗口按这个真值出图
     fov_deg = 2 * math.degrees(math.atan((fov_w / 2.0) / wd))
     return {

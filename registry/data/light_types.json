@@ -74,7 +74,7 @@
       "form_label": "同轴光",
       "shape": "coax",
       "emitting_semantics": "axial_coax",
-      "allowed_install_types": ["coax_front"],
+      "allowed_install_types": ["top_bracket"],
       "geometry_template": {
         "unit_kind": "illustrative",
         "family_shape": "coax",

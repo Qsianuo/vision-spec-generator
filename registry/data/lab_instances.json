@@ -80,21 +80,21 @@
     {
       "instance_id": "LAB-01/CO",
       "model_id": "UNVERIFIED::CO",
-      "mount_type": "coax_front",
-      "mount_point": { "unit_kind": "illustrative", "x_u": 0.0, "y_u": 0.0, "z_u": 0.0,
-        "note": "同轴光挂镜头前端，y_u=0 为占位，实际位姿由镜头 WD 决定" },
+      "mount_type": "top_bracket",
+      "mount_point": { "unit_kind": "illustrative", "x_u": 0.0, "y_u": 15.0, "z_u": 0.0,
+        "note": "x/z 为光轴基准；y_u = 出光口高度 h/10（U=10），块体吊在安装面下方" },
       "baseline_orientation": { "yaw_base_deg": 0.0, "pitch_base_deg": 0.0 },
-      "allowed_h_range_mm": [0, 0],
+      "allowed_h_range_mm": [40, 400],
       "allowed_tilt_range_deg": [90, 90],
       "allowed_azimuth_range_deg": [-180, 180],
-      "default_h_mm": 0,
+      "default_h_mm": 150,
       "default_tilt_deg": 90,
       "default_azimuth_deg": 0,
       "power_channel": null,
       "enabled_default": true,
       "reality_level": "C",
-      "pending_review": ["mount_point"],
-      "note": "同轴光，无独立安装高度（h 固定 0），挂镜头前端"
+      "pending_review": [],
+      "note": "同轴光挂支架，安装高度与其他灯型同一套滑块；默认在镜头前端下方 10 mm，块体吊在安装面下方"
     },
     {
       "instance_id": "LAB-01/DS",

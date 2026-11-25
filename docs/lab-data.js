@@ -27,7 +27,7 @@
     '2BS':{ h:70,  h_range:[40,200], tiltable:true  },
     HFS:  { h:110, h_range:[50,220], tiltable:false },
     PHFS: { h:110, h_range:[50,220], tiltable:false },
-    CO:   { h:0,   h_range:[0,0],    tiltable:false },
+    CO:   { h:150, h_range:[40,400], tiltable:false },
     DS:   { h:26,  h_range:[14,70],  tiltable:false },
     TUG:  { h:30,  h_range:[16,70],  tiltable:false }
   };
@@ -99,6 +99,8 @@
     var base = LAB_MOUNT[series];
     var mount = { h: base.h, h_range: base.h_range.slice(), tiltable: base.tiltable, tilt: defAngle,
                   mount_pitch: 0 };
+    // 同轴光与其他灯型共用安装高度：默认落在镜头前端下方 10 mm
+    if (series === 'CO') mount.h = Math.round(Math.min(Math.max(wd - 10, base.h_range[0]), base.h_range[1]));
 
     var fovDeg = 2 * Math.atan((fovW / 2.0) / wd) * 180 / Math.PI;
     var lights = Object.keys(LAB_LIGHTS).map(function (s) {
