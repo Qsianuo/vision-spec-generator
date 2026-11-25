@@ -1278,19 +1278,27 @@ function buildLightModel(geo) {
     volSpecs = [];                                     // 背光不画光幕柱体
 
   } else if (shape === 'coax') {
-    lightDim = { r: 0.34, mz: -0.21, top: 0.44 };
-    const W = 0.42;
+    // 同轴光挂在镜头前端：壳体尺寸按镜头口径来（旧版 0.42 只有镜头 40%，
+    // 且整体被埋进镜筒里，从外面只看得到一条细光柱）。这里壳体与镜头同量级、
+    // 顶部加一圈抱箍咬住镜筒，光轴与镜头共轴。
+    const W = 0.9;
+    lightDim = { r: 0.5, mz: -W / 2, top: W + 0.02, w: W };
     const shell = new T.Mesh(new T.BoxGeometry(W, W, W),
-      markLampBody(new T.MeshStandardMaterial({ color: 0x2a3236, metalness: 0.8, roughness: 0.32, transparent: true, opacity: 0.28 }), 0.60));
+      markLampBody(new T.MeshStandardMaterial({ color: 0x2a3236, metalness: 0.7, roughness: 0.36, transparent: true, opacity: 0.34 }), 0.60));
     shell.position.y = W / 2 + 0.02; g.add(shell);
     const edge = new T.LineSegments(new T.EdgesGeometry(new T.BoxGeometry(W, W, W)),
       new T.LineBasicMaterial({ color: 0x7fb2ad, transparent: true, opacity: 0.45 }));
     edge.position.y = W / 2 + 0.02; g.add(edge);
+    // 抱箍：套住镜筒，读作「卡在镜头前端」而不是悬空
+    const collar = new T.Mesh(new T.CylinderGeometry(0.60, 0.60, 0.24, 28), MAT.body);
+    collar.position.y = W + 0.12; collar.castShadow = true; g.add(collar);
     const mirror = new T.Mesh(new T.PlaneGeometry(W * 0.76, W * 0.76), MAT.glass);
     mirror.rotation.set(Math.PI / 2, 0, Math.PI / 4);
     mirror.position.y = W / 2; g.add(mirror);
     const src = new T.Mesh(new T.PlaneGeometry(W * 0.56, W * 0.56), emitMat);
     src.position.set(-W / 2 + 0.01, W / 2, 0); src.rotation.y = Math.PI / 2; g.add(src);
+    const port = new T.Mesh(new T.CylinderGeometry(0.11, 0.11, 0.18, 16), MAT.body);
+    port.rotation.z = Math.PI / 2; port.position.set(W / 2 + 0.06, W / 2, 0); g.add(port);
     const ap = new T.Mesh(new T.TorusGeometry(0.15, 0.02, 8, 32), MAT.body);
     ap.rotation.x = Math.PI / 2; ap.position.y = 0.004; g.add(ap);
     addEmitter(new T.Vector3(0, 0, 0), { dir0: DOWN, half: 0.16, w: 1 });
@@ -1299,11 +1307,11 @@ function buildLightModel(geo) {
     const tg = new T.Object3D(); tg.position.set(0, -1, 0);
     lightGroup.add(dl); lightGroup.add(tg); dl.target = tg;
     dirLight = dl;
-    // 显示层光晕：同轴光发光面藏在镜头筒内（depthTest 会被镜筒挡住），
-    // 因此把两团很轻的辉光挪到镜头下方的出光口，读作光从同轴口溢出。
-    haloSpecs.push({ x: 0, y: -0.12, z: 0, w: W * 2.0, h: W * 2.0, strength: 0.75 });
-    haloSpecs.push({ x: 0, y: -0.34, z: 0, w: W * 1.2, h: W * 1.2, strength: 0.35 });
-    volSpecs = [{ kind: 'curtain', rTop: 0.16, alpha: 0.26 }];
+    // 显示层光晕：同轴光发光面在壳体内部（被外壳挡住），
+    // 只保留出光口附近一小圈很淡的溢出光，不画成从镜头垂到工件的整条光柱。
+    haloSpecs.push({ x: 0, y: -0.12, z: 0, w: W * 1.6, h: W * 1.6, strength: 0.55 });
+    haloSpecs.push({ x: 0, y: -0.30, z: 0, w: W * 1.0, h: W * 1.0, strength: 0.25 });
+    volSpecs = [{ kind: 'curtain', rTop: 0.18, alpha: 0.20, maxH: 0.9 }];
 
   } else if (shape === 'dome') {
     const R = clamp(fw * 0.8 + 14, 26, 52) / U;
@@ -1370,7 +1378,7 @@ function buildLightModel(geo) {
         w: R * 0.45, h: R * 0.45, strength: 0.08 });
     volSpecs = [{ kind: 'curtain', rTop: R * 0.96, alpha: 0.13 }];
 
-  } else { // tunnel
+  } else if (shape === 'tunnel') {
     // OPT 拱形/隧道光源（LVS / LIU 系列）实物是「长条凹槽灯」：
     // 深色铝外壳 + 白色漫反射拱形内衬 + 底部灯珠向上打，两端有端盖，
     // 侧面带散热风扇，拱顶留一条纵向开口让镜头看进去，可做得很长配线阵。
@@ -1444,6 +1452,13 @@ function buildLightModel(geo) {
     for (const hx of [-L * 0.30, 0, L * 0.30])
       haloSpecs.push({ x: hx, y: R * 0.45, z: 0, w: R * 1.1, h: R * 1.1, strength: 0.45 });
     volSpecs = [{ kind: 'curtain', rTop: R * 0.94, alpha: 0.16 }];
+
+  } else {
+    // 未知形态（例如旧服务端仍下发已下线的 shape:'line'）：不画灯，也不拿隧道光兜底。
+    // 旧版用 else 兜底，结果已下线的线光源被渲染成隧道光，等于换了个名字继续展示。
+    console.warn('[lab] 未知光源形态，已跳过建模：', shape);
+    lightDim = { r: 0.4, mz: -0.4, top: 0.2 };
+    volSpecs = [];
   }
 
   lightGroup.add(g);
@@ -1498,7 +1513,9 @@ function applyMount() {
   // 面光源是背光位：箱体坐在台面上（y=0），发光面朝上，
   // 工件整体抬到发光面上方；否则箱体会陷进台板、工件又埋进箱体。
   const onTable = shape === 'panel';
-  const y = shape === 'coax' ? lensFront - 0.02 : (onTable ? 0 : S.h / U);
+  // 同轴光：壳体整体挂在镜头前端下方（旧版把壳体埋进镜筒，外面只看得到一条光柱）
+  const coaxW = (lightDim && lightDim.w) || 0.9;
+  const y = shape === 'coax' ? lensFront - coaxW - 0.06 : (onTable ? 0 : S.h / U);
   lightGroup.position.set(0, y, 0);
   // 机械姿态与光束方向分开：灯体只按 mountPitch（默认 0°，与样品面平行）和方位角摆放，
   // 光束角改动只重算灯珠方向与光幕，不会把整个支架/灯体带歪。
@@ -1539,15 +1556,35 @@ function refreshGeometry() {
       v.mesh.geometry = geo;
     } else {
       const tilt = S.tilt * D2R;
-      // 条形光的每束光幕用固定收扩比（灯条到台面略张开）；其余灯型仍按发光角反算底半径
+      if (spec.beamBlade) {
+        // 条形光：每束光幕沿真实出光方向摆放 —— inward 与 DOWN 按光束角合成。
+        // 90° 时垂直向下、78° 时向内偏 12°，调角时光束真的跟着转，
+        // 不再是「两根竖片，怎么调都不动」。
+        const side = spec.x0 >= 0 ? 1 : -1;
+        const dir = new T.Vector3(-side * Math.cos(tilt), -Math.sin(tilt), 0).normalize();
+        const drop = Math.max(Math.abs(dir.y), 0.12);
+        const len = Math.min(H / drop, H * 2.4);      // 低角度飞出去时给个上限，不画无限长
+        const geo = new T.CylinderGeometry(spec.rTop, spec.rBot, len, 40, 1, true);
+        geo.translate(0, -len / 2, 0);                // 顶端固定在灯体上，向下伸出
+        u.uH.value = len;
+        v.mesh.scale.set(spec.sx || 1, 1, spec.sz || 1);
+        v.mesh.position.set(spec.x0, 0, 0);
+        v.mesh.quaternion.setFromUnitVectors(new T.Vector3(0, -1, 0), dir);
+        v.mesh.geometry.dispose();
+        v.mesh.geometry = geo;
+        v.mesh.visible = S.beam;
+        continue;
+      }
+      const Hc = Math.min(H, spec.maxH || H);
       let rBot = spec.rBot !== undefined
         ? spec.rBot
-        : spec.rTop - H / Math.max(Math.tan(tilt), 0.05);
+        : spec.rTop - Hc / Math.max(Math.tan(tilt), 0.05);
       rBot = clamp(Math.abs(rBot), 0.02, spec.rTop * 1.6);
-      const geo = new T.CylinderGeometry(spec.rTop, rBot, H, spec.beamBlade ? 40 : 56, 1, true);
-      geo.translate(0, -H / 2, 0);
-      u.uH.value = H;
-      v.mesh.scale.set(spec.sx || 1, 1, spec.sz || 1);
+      const geo = new T.CylinderGeometry(spec.rTop, rBot, Hc, 56, 1, true);
+      geo.translate(0, -Hc / 2, 0);
+      u.uH.value = Hc;
+      v.mesh.scale.set(1, 1, 1);
+      v.mesh.quaternion.identity();
       v.mesh.position.set(spec.x0 || 0, 0, 0);
       v.mesh.geometry.dispose();
       v.mesh.geometry = geo;
