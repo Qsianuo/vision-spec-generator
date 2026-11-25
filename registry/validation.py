@@ -44,6 +44,14 @@ IDENTITY_FIELDS = ("vendor", "model_name", "revision", "datasheet_ref")
 # A 级最小测量集：radiometry 下这三种绝对量，A 级**至少要被实测一项**（非 null 数值）。
 ABSOLUTE_MEASURE_FIELDS = ("flux_lm", "radiance", "illuminance_lux")
 
+# evidence.refs 单条引用的可验证形态（P2 硬化，S1 范围）：
+#   - 官方资料 URL：http(s):// 开头且不含空白；
+#   - 资料编号：ASCII 字母开头，只含字母/数字/._:#/-（如 DS-001、SRC-OPT-01、OPT-COH30#p12）。
+# 中文自由描述不接受——它既不可机读也不可定位，应改写为 URL 或资料编号。
+# 本常量与 `light_model.schema.json` 的 `evidence.refs.items.pattern` **必须同源**。
+REF_PATTERN = r"^(https?://\S+|[A-Za-z][A-Za-z0-9._:#/-]*)$"
+_REF_RE = re.compile(REF_PATTERN)
+
 # A 级证据按实体类型定义（v0.7.0 S1 最终收尾）。
 # 不再用 model_like 布尔把 LightModel 口径机械外推到其它实体：每个实体有自己的
 # 适用范围、专属证据清单与 S1 开放状态。S1 未开放的实体只在表中登记口径，
@@ -453,8 +461,19 @@ def _check_model_level_evidence(entity: dict, label: str) -> list[str]:
             elif value < 0:
                 errors.append(f"{label} A 级 radiometry.uncertainty {key} 不得为负：{value}")
 
-    if not get_path(entity, "evidence.refs"):
+    refs = get_path(entity, "evidence.refs")
+    if not refs:
         errors.append(f"{label} A 级 evidence.refs 必须非空")
+    else:
+        # 每条引用必须可验证：非空、非纯空白、且匹配 REF_PATTERN（与 Schema 同源）。
+        for i, ref in enumerate(refs):
+            if not isinstance(ref, str) or not ref.strip():
+                errors.append(f"{label} A 级 evidence.refs[{i}] 不能为空字符串或纯空白")
+            elif not _REF_RE.match(ref.strip()):
+                errors.append(
+                    f"{label} A 级 evidence.refs[{i}] 不是可验证的 URL 或资料编号：{ref!r}"
+                    "（中文自由描述请改写为官方 URL 或资料编号）"
+                )
     return errors
 
 

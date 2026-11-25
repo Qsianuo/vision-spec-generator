@@ -876,6 +876,38 @@ class TestALevelAbsoluteEvidence(RegistryTestBase):
         errs = self._reality_errors(model)
         self.assertTrue(any("refs" in e for e in errs), errs)
 
+    def test_a_level_evidence_refs_reject_blank(self):
+        """空字符串 / 纯空白 → 两层都拦（不能靠 strip 前的真值判断混过去）。"""
+        for name, bad in (("空字符串", ""), ("纯空格", "   "), ("制表符换行", "\t\n")):
+            with self.subTest(case=name):
+                model = self._a_model(evidence={"refs": [bad]})
+                self.assertTrue(self._schema_errors(model), f"{name}: Schema 层未拦截")
+                errs = self._reality_errors(model)
+                self.assertTrue(any("refs" in e for e in errs), f"{name}: {errs}")
+
+    def test_a_level_evidence_refs_reject_illegal_format(self):
+        """中文自由描述 / 含空格 / 符号开头 → 都不是可验证的 URL 或资料编号。"""
+        for name, bad in (("中文描述", "尺寸图"), ("含空格", "ref 001"), ("符号开头", "-DS-001")):
+            with self.subTest(case=name):
+                model = self._a_model(evidence={"refs": [bad]})
+                self.assertTrue(self._schema_errors(model), f"{name}: Schema 层未拦截")
+                errs = self._reality_errors(model)
+                self.assertTrue(any("不是可验证" in e for e in errs), f"{name}: {errs}")
+
+    def test_a_level_evidence_refs_accept_url_and_doc_number(self):
+        """合法形态不得误伤：官方 URL、内部来源编号、厂商资料编号。"""
+        for ref in (
+            "https://www.optmv.com/p_bzgy/series_665.html",
+            "http://example.com/doc.pdf",
+            "DS-001",
+            "SRC-OPT-COH-30",
+            "OPT-COH30#p12",
+        ):
+            with self.subTest(ref=ref):
+                model = self._a_model(evidence={"refs": [ref]})
+                self.assertEqual(self._schema_errors(model), [], f"{ref}: Schema 层误伤")
+                self.assertEqual(self._reality_errors(model), [], f"{ref}: 业务层误伤")
+
 
 # ── S1 收尾第 2 项：A/B/C 真实性约束四实体统一 ─────────────────────
 class TestRealityLevels(RegistryTestBase):
