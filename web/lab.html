@@ -1365,8 +1365,12 @@ function buildLightModel(geo) {
     // 拱顶是真开口：左右两片半拱，按缝宽反算缺口半角，镜头直接从缝里看下去。
     // 旧版是完整半圆筒只贴两条压条，等于没开洞，从上面看仍被壳挡住。
     const gapA = Math.asin(Math.min(0.92, (slotW / 2) / shellR));
-    const shellMat = markLampBody(new T.MeshStandardMaterial({ color: 0x2b3235, metalness: 0.58, roughness: 0.46,
-      transparent: true, opacity: 0.55, side: T.DoubleSide }), 0.55);
+    // 外壳：深色阳极铝，只保留低强度环境反射。金属度高 + 双面 + 半透时，
+    // 内表面会在某一侧把环境/造型光整片镜射出来，看起来像「一面镜墙」；
+    // 这里把金属度与环境反射都压到漫反射量级，并让外壳接近不透明 —— 真实隧道灯
+    // 是铝壳，内衬只在拱顶开口和两端看得到，不会隔着壳整片透出来。
+    const shellMat = markLampBody(new T.MeshStandardMaterial({ color: 0x2b3235, metalness: 0.22, roughness: 0.74,
+      envMapIntensity: 0.35, transparent: true, opacity: 0.92, side: T.DoubleSide }), 0.55);
     const linerMat = markLampBody(new T.MeshStandardMaterial({ color: 0xc6d0d0, emissive: col.clone(), emissiveIntensity: 0.30,
       roughness: 0.95, metalness: 0, side: T.DoubleSide }), 0.26);
     linerMat.userData.gain = 0.62;   // 内衬面积大，压低自发光，避免整罩过曝成一团白
@@ -1401,16 +1405,21 @@ function buildLightModel(geo) {
       boxAt(L * 0.88, 0.10, 0.26, MAT.dark, 0, -0.03, sgn * (R - 0.12), g);
       for (const e of [-1, 1]) cylAt(0.05, 0.06, MAT.bolt, e * L * 0.36, 0.02, sgn * (R - 0.12), 'y', g);
     }
-    // 灯珠沿内弧三层排布，朝拱心
-    for (let k = 0; k < 3; k++) {
-      const phi = 0.25 + k * 0.40;
-      const py = Math.sin(phi) * R * 0.94, pz = Math.cos(phi) * R * 0.94;
-      for (let i = 0; i < 7; i++) {
-        const px = (i / 6 - 0.5) * L * 0.88;
-        const p = new T.Vector3(px, py, pz);
-        const dir0 = new T.Vector3(0, -py * 0.55, -pz).normalize();
-        addEmitter(p, { dir0, half: 0.40, w: 0.9 });
-        if (i % 2 === 0) addSpot(p, { dir0, half: 0.82, w: 0.30, shadow: k === 1 && i === 3 });
+    // 灯珠沿内弧三层、两侧对称排布，朝拱心。
+    // 旧版只排了 +Z 一侧：那一面内壁被灯珠直射，另一面只剩内衬自发光，
+    // 读起来就是「一侧镜面亮斑、一侧正常漫反射」。隧道灯实物是两侧内壁都排灯，
+    // 这里按结构补成对称，单侧亮斑消失，内衬仍是同一套漫反射材质（没有降低全局反射）。
+    for (const side of [-1, 1]) {
+      for (let k = 0; k < 3; k++) {
+        const phi = 0.25 + k * 0.40;
+        const py = Math.sin(phi) * R * 0.94, pz = side * Math.cos(phi) * R * 0.94;
+        for (let i = 0; i < 5; i++) {
+          const px = (i / 4 - 0.5) * L * 0.85;
+          const p = new T.Vector3(px, py, pz);
+          const dir0 = new T.Vector3(0, -py * 0.55, -pz).normalize();
+          addEmitter(p, { dir0, half: 0.40, w: 0.9 });
+          if (i % 2 === 0) addSpot(p, { dir0, half: 0.82, w: 0.30, shadow: side < 0 && k === 1 && i === 2 });
+        }
       }
     }
     // 显示层光晕：拱内三团柔光，贴着白色漫反射内衬，不做成整条白幕
