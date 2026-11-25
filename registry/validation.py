@@ -49,8 +49,15 @@ ABSOLUTE_MEASURE_FIELDS = ("flux_lm", "radiance", "illuminance_lux")
 #   - 资料编号：ASCII 字母开头，只含字母/数字/._:#/-（如 DS-001、SRC-OPT-01、OPT-COH30#p12）。
 # 中文自由描述不接受——它既不可机读也不可定位，应改写为 URL 或资料编号。
 # 本常量与 `light_model.schema.json` 的 `evidence.refs.items.pattern` **必须同源**。
-REF_PATTERN = r"^(https?://\S+|[A-Za-z][A-Za-z0-9._:#/-]*)$"
+#
+# 末尾使用 `(?![\s\S])` 而不是 `$`：Python 与 ECMAScript 的 `$` 都允许
+# "字符串末尾换行之前"匹配，会让 "DS-001\n" 绕过；`(?![\s\S])` 在两种引擎中
+# 都表示"后面不允许再有任何字符"，即严格的整串结束。
+REF_PATTERN = r"^(https?://\S+|[A-Za-z][A-Za-z0-9._:#/-]*)(?![\s\S])"
 _REF_RE = re.compile(REF_PATTERN)
+
+# 单条引用最大长度（与 Schema 的 `maxLength` 同源）。
+MAX_REF_LENGTH = 512
 
 # A 级证据按实体类型定义（v0.7.0 S1 最终收尾）。
 # 不再用 model_like 布尔把 LightModel 口径机械外推到其它实体：每个实体有自己的
@@ -465,11 +472,17 @@ def _check_model_level_evidence(entity: dict, label: str) -> list[str]:
     if not refs:
         errors.append(f"{label} A 级 evidence.refs 必须非空")
     else:
-        # 每条引用必须可验证：非空、非纯空白、且匹配 REF_PATTERN（与 Schema 同源）。
+        # 每条引用必须可验证：非空、非纯空白、长度受限、且匹配 REF_PATTERN。
+        # 匹配用**原值**（不 strip）：否则 " DS-001" 会业务层放行、Schema 拒绝，两层口径分裂。
         for i, ref in enumerate(refs):
             if not isinstance(ref, str) or not ref.strip():
                 errors.append(f"{label} A 级 evidence.refs[{i}] 不能为空字符串或纯空白")
-            elif not _REF_RE.match(ref.strip()):
+            elif len(ref) > MAX_REF_LENGTH:
+                errors.append(
+                    f"{label} A 级 evidence.refs[{i}] 超过 {MAX_REF_LENGTH} 字符"
+                    f"（实际 {len(ref)}）"
+                )
+            elif not _REF_RE.match(ref):
                 errors.append(
                     f"{label} A 级 evidence.refs[{i}] 不是可验证的 URL 或资料编号：{ref!r}"
                     "（中文自由描述请改写为官方 URL 或资料编号）"

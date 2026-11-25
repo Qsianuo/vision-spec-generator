@@ -908,6 +908,61 @@ class TestALevelAbsoluteEvidence(RegistryTestBase):
                 self.assertEqual(self._schema_errors(model), [], f"{ref}: Schema 层误伤")
                 self.assertEqual(self._reality_errors(model), [], f"{ref}: 业务层误伤")
 
+    def test_a_level_evidence_refs_schema_and_business_agree(self):
+        """同一输入两层必须给出一致结论：合法都过、非法都拒。"""
+        legal = ("DS-001", "https://example.com/datasheet.pdf")
+        illegal = (
+            ("前导空格", " DS-001"),
+            ("尾随空格", "DS-001 "),
+            ("尾部换行", "DS-001\n"),
+            ("尾部 CRLF", "DS-001\r\n"),
+            ("尾部制表符", "DS-001\t"),
+            ("内嵌 NUL", "DS\x00001"),
+            ("超长引用", "A" + "1" * 512),
+            ("空字符串", ""),
+            ("纯空白", "   "),
+        )
+        for ref in legal:
+            with self.subTest(case=f"合法 {ref!r}"):
+                model = self._a_model(evidence={"refs": [ref]})
+                self.assertEqual(self._schema_errors(model), [], f"{ref!r}: Schema 误伤")
+                self.assertEqual(self._reality_errors(model), [], f"{ref!r}: 业务层误伤")
+        for name, ref in illegal:
+            with self.subTest(case=f"非法 {name}"):
+                model = self._a_model(evidence={"refs": [ref]})
+                schema_errs = self._schema_errors(model)
+                reality_errs = self._reality_errors(model)
+                self.assertTrue(schema_errs, f"{name}: Schema 层未拒绝")
+                self.assertTrue(reality_errs, f"{name}: 业务层未拒绝")
+                self.assertEqual(
+                    bool(schema_errs), bool(reality_errs), f"{name}: 两层结论不一致"
+                )
+
+    def test_a_level_evidence_refs_length_limit(self):
+        """超长引用必须因长度被两层拒绝（而不是因形态）。"""
+        ref = "A" + "1" * 512  # 513 字符，形态合法
+        model = self._a_model(evidence={"refs": [ref]})
+        schema_errs = self._schema_errors(model)
+        reality_errs = self._reality_errors(model)
+        self.assertTrue(any("512" in e for e in schema_errs), schema_errs)
+        self.assertTrue(any("512" in e for e in reality_errs), reality_errs)
+
+    def test_a_level_evidence_refs_boundary_length_accepted(self):
+        """恰好 512 字符的合法引用必须通过两层（边界值不得误伤）。"""
+        ref = "A" + "1" * 511  # 512 字符
+        model = self._a_model(evidence={"refs": [ref]})
+        self.assertEqual(len(ref), 512)
+        self.assertEqual(self._schema_errors(model), [])
+        self.assertEqual(self._reality_errors(model), [])
+
+    def test_a_level_evidence_refs_trailing_whitespace_rejected_both_layers(self):
+        """前导/尾随空白不得只被 Schema 拒绝而被业务层放过（原 P0）。"""
+        for ref in (" DS-001", "DS-001 ", "\tDS-001"):
+            with self.subTest(ref=ref):
+                model = self._a_model(evidence={"refs": [ref]})
+                self.assertTrue(self._schema_errors(model), f"{ref!r}: Schema 未拒")
+                self.assertTrue(self._reality_errors(model), f"{ref!r}: 业务层未拒")
+
 
 # ── S1 收尾第 2 项：A/B/C 真实性约束四实体统一 ─────────────────────
 class TestRealityLevels(RegistryTestBase):

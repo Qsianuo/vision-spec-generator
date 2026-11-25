@@ -93,7 +93,8 @@
           "items": {
             "type": "string",
             "minLength": 1,
-            "pattern": "^(https?://\\S+|[A-Za-z][A-Za-z0-9._:#/-]*)$"
+            "maxLength": 512,
+            "pattern": "^(https?://\\S+|[A-Za-z][A-Za-z0-9._:#/-]*)(?![\\s\\S])"
           }
         },
         "unverified": { "type": "array", "items": { "type": "string" } }
@@ -250,7 +251,8 @@
                 "items": {
                   "type": "string",
                   "minLength": 1,
-                  "pattern": "^(https?://\\S+|[A-Za-z][A-Za-z0-9._:#/-]*)$"
+                  "maxLength": 512,
+                  "pattern": "^(https?://\\S+|[A-Za-z][A-Za-z0-9._:#/-]*)(?![\\s\\S])"
                 }
               }
             }
