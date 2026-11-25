@@ -1305,10 +1305,17 @@ function buildLightModel(geo) {
     const holeY = Math.sqrt(Math.max(R * R - holeR * holeR, 0.01));
     lightDim = { r: R, mz: -R, top: 0.22, dome: true, holeR: holeR, holeY: holeY };
     // 外壳：深灰铝壳，半透明以便看见腔体结构
+    // 外壳：不透明乳白罩体。旧版用 opacity 0.30 的半透壳，从外部能直接看进腔体，
+    // 连内壁和灯珠一起看见 —— 那是「罩体是半透膜」的错觉，不是圆顶光。
+    // 真实罩体只透光不透形：外部看到的是罩体本身，内部照明靠罩体弱自发光表达。
+    const outerMat = new T.MeshStandardMaterial({ color: 0x93a0a0, metalness: 0.08, roughness: 0.82,
+      side: T.DoubleSide, emissive: col.clone(), emissiveIntensity: 0.05 });
+    outerMat.userData.gain = 0.18;          // 罩体被腔体照亮的弱辉光，远低于内壁
+    markLampBody(outerMat, 0.55);
+    softEmissives.push(outerMat);
     const outer = new T.Mesh(
       new T.SphereGeometry(R, 48, 26, 0, Math.PI * 2, holeT, Math.PI / 2 - holeT),
-      markLampBody(new T.MeshStandardMaterial({ color: 0xdbe7e7, metalness: 0.25, roughness: 0.58,
-        transparent: true, opacity: 0.30, side: T.DoubleSide }), 0.34));
+      outerMat);
     outer.castShadow = true; g.add(outer);
     // 内壁：白色漫反射，光在腔内多次反射才均匀
     const inner = new T.Mesh(
