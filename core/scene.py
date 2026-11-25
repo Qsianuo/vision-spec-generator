@@ -5,8 +5,9 @@ camera / lens / light / controller 四个模块的真实计算结果：
 
   环光 → 圆环 + 灯珠阵列     背光 → 平板发光面
   同轴 → 45° 半透半反立方体  圆顶 → 半球腔
-  条形 → 两侧长条            线光 → 一条长条（配线阵）
+  条形 → 两侧长条
   面阵 → 方机身              线阵 → 细长条形机身
+                            （线扫专用线光已下线，照明标为未配置）
   FA  → 短镜筒              远心 → 长镜筒 + 大前组
 """
 from __future__ import annotations
@@ -27,7 +28,7 @@ def _clamp(v, lo, hi):
 # 光源系列 → 三维形态
 FORM_SHAPE = {
     "RS": "ring", "2BS": "bars", "HFS": "panel", "PHFS": "panel",
-    "CO": "coax", "DS": "dome", "LPG": "line", "TUG": "tunnel",
+    "CO": "coax", "DS": "dome", "TUG": "tunnel",
 }
 
 # 光学实验室可选光源：系列 → (显示名, 默认发光角度°)
@@ -39,7 +40,6 @@ LAB_LIGHTS = {
     "PHFS": ("平行面光源", 90),
     "CO":   ("同轴光", 90),
     "DS":   ("圆顶光", 90),
-    "LPG":  ("线光源", 78),
     "TUG":  ("隧道光", 90),
 }
 
@@ -52,7 +52,6 @@ LAB_MOUNT = {
     "PHFS": {"h": 110, "h_range": [50, 220], "tiltable": False},
     "CO":   {"h": 0,   "h_range": [0, 0],    "tiltable": False},
     "DS":   {"h": 26,  "h_range": [14, 70],  "tiltable": False},
-    "LPG":  {"h": 80,  "h_range": [40, 200], "tiltable": True},
     "TUG":  {"h": 30,  "h_range": [16, 70],  "tiltable": False},
 }
 
@@ -126,11 +125,25 @@ def _lens_geometry(lens, cam, tele):
 
 
 def _light_geometry(light, fov_w, scan):
-    """光源：形态由系列代码决定，尺寸由视野决定。"""
-    shape = FORM_SHAPE.get(light.series, "ring")
-    if scan == "line":
-        shape = "line"
+    """光源：形态由系列代码决定，尺寸由视野决定。
+
+    线扫场景不再自动配线光：线型光源（LPG）已按产品决策下线，这里返回
+    shape="none" —— 不生成任何灯具几何，也不拿条形光等其它形态顶替。
+    线阵相机 / 线阵镜头 / 行频链路与本函数无关，不受影响。
+    """
     scale = _clamp(fov_w / 22.0, 0.55, 1.35)
+    if scan == "line":
+        return {
+            "shape": "none", "scale": round(scale, 3),
+            "name": "线扫照明未配置", "series": "", "angle": "",
+            "color": "", "direction": "", "field": "",
+            "unavailable": True,
+            "unavailable_reason": (
+                "线扫专用线光（LPG）已按产品决策下线；"
+                "当前光源库不覆盖线扫专用照明，需现场按线扫灯另行选型核验"
+            ),
+        }
+    shape = FORM_SHAPE.get(light.series, "ring")
     geo = {"shape": shape, "scale": round(scale, 3),
            "name": light.form or light.direction,
            "series": light.series, "angle": light.angle,
@@ -150,9 +163,6 @@ def _light_geometry(light, fov_w, scan):
         geo["count"] = 0
     elif shape == "dome":
         geo["radius"] = round(_clamp(0.40 + fov_w / 40.0, 0.5, 0.86), 3)
-        geo["count"] = 0
-    elif shape == "line":
-        geo["length"] = round(_clamp(fov_w / 20.0, 1.1, 2.0), 3)
         geo["count"] = 0
     else:
         geo["radius"] = 0.6
@@ -184,10 +194,10 @@ def build_scene(task: str, accuracy: float, fov_w: float, fov_h: float,
                            height_variation=height_var)
 
     light = recommend_light(task=task, fov_w=fov_w, fov_h=fov_h)
-    if scan == "line":
-        light.series = "LPG"
-        light.form = "线光源" if light.direction != "背光" else "线背光"
-        light.angle = ""
+    # 线扫专用线光（LPG）已按产品决策下线：不再把推荐结果改写成线光，也不拿
+    # 条形光等其它形态顶替。线阵相机 / 线阵镜头 / 行频 / 数据率仍走线阵分支，
+    # 照明如实标为「未配置」，由现场按线扫灯选型。
+    line_light_missing = scan == "line"
 
     channels = 4 if scan == "line" else 4
     ctrl = select_controller(light_channels=channels, channel_power_w=12.0,
@@ -240,15 +250,27 @@ def build_scene(task: str, accuracy: float, fov_w: float, fov_h: float,
     else:
         lens_sub = "M42 口 · 线阵专用"
 
-    light_rows = [
-        ["形态", light.form or light.direction, "形态决定光路，方向只是结果"],
-        ["型号代码", light.series, "按系列选具体型号与发光面尺寸"],
-        ["发光角", (light.angle or "—"), "环形光 90° 直下打，30° 贴表面斜打"],
-        ["场型", light.field_type, "亮场看反射，暗场看散射"],
-        ["颜色", light.color, "白光保通用；单色可换对比度"],
-        ["发光面", f"{light.size_mm[0]:g} × {light.size_mm[1]:g} mm", "比视野大 20%，边缘照度才不塌"],
-    ]
-    light_sub = f"{light.series} {light.angle + ' · ' if light.angle else ''}{light.direction} · {light.color}"
+    if line_light_missing:
+        light_rows = [
+            ["形态", "未配置", "线扫专用线光已下线，不用其它灯型替代"],
+            ["型号代码", "—", "当前光源库不含线扫专用型号，需现场选型"],
+            ["发光角", "—", "由现场线扫灯型确定"],
+            ["场型", "—", "亮场 / 暗场由现场打光决定"],
+            ["颜色", "—", "同上"],
+            ["发光面", "—", "按扫描线长与工作距离核验"],
+        ]
+        light_sub = "线扫照明未配置 · 需现场按线扫灯选型"
+    else:
+        light_rows = [
+            ["形态", light.form or light.direction, "形态决定光路，方向只是结果"],
+            ["型号代码", light.series, "按系列选具体型号与发光面尺寸"],
+            ["发光角", (light.angle or "—"), "环形光 90° 直下打，30° 贴表面斜打"],
+            ["场型", light.field_type, "亮场看反射，暗场看散射"],
+            ["颜色", light.color, "白光保通用；单色可换对比度"],
+            ["发光面", f"{light.size_mm[0]:g} × {light.size_mm[1]:g} mm", "比视野大 20%，边缘照度才不塌"],
+        ]
+        light_sub = f"{light.series} {light.angle + ' · ' if light.angle else ''}{light.direction} · {light.color}"
+    light_name = "线扫照明未配置" if line_light_missing else (light.form or light.direction)
 
     ctrl_rows = [
         ["系列", ctrl.series, "模拟 / 数字 / 频闪，按是否需要程序控光选"],
@@ -262,7 +284,8 @@ def build_scene(task: str, accuracy: float, fov_w: float, fov_h: float,
     ctrl_sub = f"{ctrl.series} · {ctrl.voltage}V · {ctrl.power_w}W · {ctrl.channels} 通道"
 
     mode = "线阵机台" if cam.scan == "line" else "面阵机台"
-    preset = f"{task} · {light.series} {'线光' if cam.scan == 'line' else (light.form or '')} · {mode}"
+    preset = (f"{task} · {mode} · 照明未配置" if line_light_missing
+              else f"{task} · {light.series} {light.form or ''} · {mode}")
 
     notes = []
     if cam.scan == "line":
@@ -270,9 +293,15 @@ def build_scene(task: str, accuracy: float, fov_w: float, fov_h: float,
             "线阵靠运动扫出第二维：横向像素由视野和精度定，纵向密度由行频定。"
             "行频不对，圆会变成椭圆——这是线阵最常见的翻车点。"
         )
+        notes.append(
+            "线扫专用线光（LPG）已下线：本方案只保证相机、镜头、行频与数据率的计算，"
+            "光源标为「未配置」，需按现场线扫灯另行选型，不能用条形光等形态顶替。"
+        )
     notes.append(
         "四组计算是联动的：改一个参数，下游全变。"
-        f"当前光源给 {light.series}，控制器要 {ctrl.channels} 通道，都是算出来的。"
+        + (f"控制器要 {ctrl.channels} 通道，光源通道按现场线扫灯再核。"
+           if line_light_missing
+           else f"当前光源给 {light.series}，控制器要 {ctrl.channels} 通道，都是算出来的。")
     )
     if light.polarization:
         notes.append("本方案需要偏振：高反光件的镜面反射会盖掉特征。")
@@ -289,17 +318,20 @@ def build_scene(task: str, accuracy: float, fov_w: float, fov_h: float,
         "labels": [
             {"id": "cam", "name": cam_geo.get("shape") == "bar" and "线阵相机" or "工业相机", "sub": cam_sub},
             {"id": "lens", "name": lens_geo["name"], "sub": lens_sub},
-            {"id": "light", "name": (light.form or light.direction), "sub": light_sub},
+            {"id": "light", "name": light_name, "sub": light_sub},
             {"id": "ctrl", "name": "光源控制器", "sub": ctrl_sub},
         ],
         "panels": {
             "cam": {"name": cam_geo.get("shape") == "bar" and "线阵相机" or "工业相机",
                     "sub": cam_sub, "rows": cam_rows},
             "lens": {"name": lens_geo["name"], "sub": lens_sub, "rows": lens_rows},
-            "light": {"name": (light.form or light.direction), "sub": light_sub, "rows": light_rows},
+            "light": {"name": light_name, "sub": light_sub, "rows": light_rows},
             "ctrl": {"name": "光源控制器", "sub": ctrl_sub, "rows": ctrl_rows},
         },
         "notes": notes,
-        "steps": {"cam": cam.steps, "light": light.steps, "ctrl": ctrl.steps,
+        "steps": {"cam": cam.steps,
+                  "light": (["线扫专用线光（LPG）已下线：照明未配置，需现场按线扫灯选型"]
+                            if line_light_missing else light.steps),
+                  "ctrl": ctrl.steps,
                   "lens": (lens.steps if lens else [])},
     }

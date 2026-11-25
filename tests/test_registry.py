@@ -37,7 +37,7 @@ DATA_DIR = ROOT / "registry" / "data"
 SCHEMA_DIR = ROOT / "registry" / "schema"
 GEN_PATH = ROOT / "registry" / "_generated.py"
 
-TYPES = ["RS", "2BS", "HFS", "PHFS", "CO", "DS", "LPG", "TUG"]
+TYPES = ["RS", "2BS", "HFS", "PHFS", "CO", "DS", "TUG"]
 
 
 def _b_spectral_curve(kind="relative_spd", unit="relative", uncertainty_kind="relative",
@@ -242,10 +242,11 @@ class TestLoaderBehaviour(RegistryTestBase):
         with self.assertRaises((dataclasses.FrozenInstanceError, AttributeError)):
             self.reg.get_instance("LAB-01/RS").default_h_mm = 1
 
-    def test_correspondence_8_8_8(self):
-        self.assertEqual(len(self.reg.types), 8)
-        self.assertEqual(len(self.reg.models), 8)
-        self.assertEqual(len(self.reg.instances), 8)
+    def test_correspondence_types_models_instances(self):
+        # 数量以 TYPES 为准：线光 LPG 下线后是 7 类，删增类型时只改这一处清单
+        self.assertEqual(len(self.reg.types), len(TYPES))
+        self.assertEqual(len(self.reg.models), len(TYPES))
+        self.assertEqual(len(self.reg.instances), len(TYPES))
         for t in TYPES:
             self.assertIn(t, self.reg.types)
             self.assertIn(f"UNVERIFIED::{t}", self.reg.models)
@@ -531,10 +532,11 @@ class TestBLevelSchema(RegistryTestBase):
                 )
 
     def test_repo_c_level_data_still_valid(self):
-        # 严禁把 C 级真源升级为 A/B：8/8/8 仍全 C、绝对量全 null、validate_all 通过
+        # 严禁把 C 级真源升级为 A/B：全部类型仍全 C、绝对量全 null、validate_all 通过
+        # （类型数量以 TYPES 为准：线光 LPG 下线后为 7 类）
         self.assertEqual(validate_all(self.data, self.schemas), [])
         for key in ("light_types", "light_models", "lab_instances"):
-            self.assertEqual(len(self.data[key]), 8, key)
+            self.assertEqual(len(self.data[key]), len(TYPES), key)
             self.assertTrue(all(it["reality_level"] == "C" for it in self.data[key]), key)
         for model in self.data["light_models"]:
             for path in ABSOLUTE_NULL_PATHS:
@@ -881,7 +883,7 @@ class TestALevelAbsoluteEvidence(RegistryTestBase):
 class TestRealityLevels(RegistryTestBase):
     def test_c_level_types_models_instances_all_pass(self):
         for key in ("light_types", "light_models", "lab_instances"):
-            self.assertEqual(len(self.data[key]), 8, key)
+            self.assertEqual(len(self.data[key]), len(TYPES), key)
             self.assertTrue(all(it["reality_level"] == "C" for it in self.data[key]), key)
         self.assertEqual(validate_reality_levels(self.data), [])
         self.assertEqual(validate_consistency(self.data), [])

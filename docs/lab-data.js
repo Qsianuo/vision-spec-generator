@@ -16,12 +16,11 @@
     PHFS: ['平行面光源', 90],
     CO:   ['同轴光', 90],
     DS:   ['圆顶光', 90],
-    LPG:  ['线光源', 78],
     TUG:  ['隧道光', 90]
   };
   var FORM_SHAPE = {
     RS:'ring', '2BS':'bars', HFS:'panel', PHFS:'panel',
-    CO:'coax', DS:'dome', LPG:'line', TUG:'tunnel'
+    CO:'coax', DS:'dome', TUG:'tunnel'
   };
   var LAB_MOUNT = {
     RS:   { h:80,  h_range:[40,200], tiltable:true  },
@@ -30,7 +29,6 @@
     PHFS: { h:110, h_range:[50,220], tiltable:false },
     CO:   { h:0,   h_range:[0,0],    tiltable:false },
     DS:   { h:26,  h_range:[14,70],  tiltable:false },
-    LPG:  { h:80,  h_range:[40,200], tiltable:true  },
     TUG:  { h:30,  h_range:[16,70],  tiltable:false }
   };
 
@@ -42,7 +40,17 @@
 
   // 对应 core/scene.py::_light_geometry
   function lightGeometry(shape, fovW, scan, form, series, angle) {
-    if (scan === 'line') shape = 'line';
+    // 线扫照明未配置：线型光源（LPG）已下线，不生成灯具，也不拿其它形态顶替
+    if (scan === 'line') {
+      return {
+        shape: 'none',
+        scale: r3(clamp(fovW / 22.0, 0.55, 1.35)),
+        name: '线扫照明未配置', series: '', angle: '',
+        color: '', direction: '', field: '',
+        unavailable: true,
+        unavailable_reason: '线扫专用线光（LPG）已按产品决策下线；当前光源库不覆盖线扫专用照明'
+      };
+    }
     var scale = r3(clamp(fovW / 22.0, 0.55, 1.35));
     var geo = {
       shape: shape,
@@ -68,9 +76,6 @@
       geo.count = 0;
     } else if (shape === 'dome') {
       geo.radius = r3(clamp(0.40 + fovW / 40.0, 0.50, 0.86));
-      geo.count = 0;
-    } else if (shape === 'line') {
-      geo.length = r3(clamp(fovW / 20.0, 1.1, 2.0));
       geo.count = 0;
     } else {
       geo.radius = 0.6;

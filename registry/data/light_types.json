@@ -104,23 +104,6 @@
       "note": "腔内漫反射近似，无影圆顶光"
     },
     {
-      "type_id": "LPG",
-      "form_label": "线光源",
-      "shape": "line",
-      "emitting_semantics": "line_slit",
-      "allowed_install_types": ["top_bracket"],
-      "geometry_template": {
-        "unit_kind": "illustrative",
-        "family_shape": "line",
-        "fields": ["length_u", "slit_width_u"],
-        "source": "core/scene.py::_light_geometry + web/lab.html::buildLightModel",
-        "note": "底部窄缝出光，示意比例，非真实尺寸"
-      },
-      "photometry_default": "directional",
-      "reality_level": "C",
-      "note": "线阵配线光，窄缝出光"
-    },
-    {
       "type_id": "TUG",
       "form_label": "隧道光",
       "shape": "tunnel",

@@ -10,9 +10,9 @@
     "allowed_install_types", "geometry_template", "photometry_default", "reality_level"
   ],
   "properties": {
-    "type_id": { "type": "string", "enum": ["RS", "2BS", "HFS", "PHFS", "CO", "DS", "LPG", "TUG"] },
+    "type_id": { "type": "string", "enum": ["RS", "2BS", "HFS", "PHFS", "CO", "DS", "TUG"] },
     "form_label": { "type": "string", "minLength": 1, "maxLength": 16 },
-    "shape": { "type": "string", "enum": ["ring", "bars", "panel", "coax", "dome", "line", "tunnel"] },
+    "shape": { "type": "string", "enum": ["ring", "bars", "panel", "coax", "dome", "tunnel"] },
     "emitting_semantics": {
       "type": "string",
       "enum": ["downward_ring", "downward_bars", "upward_panel", "axial_coax", "dome_diffuse", "line_slit", "tunnel_arch"]
@@ -34,7 +34,7 @@
       "required": ["unit_kind", "family_shape", "fields", "source", "note"],
       "properties": {
         "unit_kind": { "const": "illustrative" },
-        "family_shape": { "type": "string", "enum": ["ring", "bars", "panel", "coax", "dome", "line", "tunnel"] },
+        "family_shape": { "type": "string", "enum": ["ring", "bars", "panel", "coax", "dome", "tunnel"] },
         "fields": { "type": "array", "minItems": 1, "items": { "type": "string", "minLength": 1 } },
         "source": { "type": "string", "minLength": 1 },
         "note": { "type": "string" }

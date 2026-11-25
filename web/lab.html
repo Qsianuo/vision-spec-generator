@@ -390,7 +390,6 @@ const DEF = {
   PHFS: { h: 110, tilt: 90, tiltable: false, range: [50, 220] },
   CO:   { h: 0,   tilt: 90, tiltable: false, range: [0, 0] },
   DS:   { h: 26,  tilt: 90, tiltable: false, range: [14, 70] },
-  LPG:  { h: 80,  tilt: 78, tiltable: true,  range: [40, 200] },
   TUG:  { h: 30,  tilt: 90, tiltable: false, range: [16, 70] },
 };
 let LIGHTS = [];
@@ -1335,39 +1334,6 @@ function buildLightModel(geo) {
       haloSpecs.push({ x: sx * R * 0.72, y: R * 0.18, z: 0,
         w: R * 0.45, h: R * 0.45, strength: 0.08 });
     volSpec = { kind: 'curtain', rTop: R * 0.96, alpha: 0.13 };
-
-  } else if (shape === 'line') {
-    // OPT 线光源（LPG / LSA 系列）实物是长条厚灯箱：底部一条窄缝出光，
-    // 顶部一排散热鳍片与风扇，端部走线接头。配线阵相机逐行扫描，
-    // 不是细圆管，也不是靠两根细杆斜吊着的灯条。
-    const L = clamp(fw * 1.4 + 24, 46, 112) / U;
-    const W = 0.44, H = 0.64;
-    lightDim = { r: L * 0.30, mz: -W / 2, top: H + 0.10 };
-    const bar = new T.Mesh(new T.BoxGeometry(L, H, W), MAT.body);
-    bar.position.y = H / 2; bar.castShadow = true; g.add(bar);
-    // 顶部散热鳍片
-    for (let k = 0; k < 9; k++)
-      boxAt(0.05, 0.11, W * 0.88, MAT.rail, (k / 8 - 0.5) * L * 0.90, H + 0.055, 0, g);
-    // 风扇（线光功率大，实物几乎都带风扇）
-    for (const sgn of [-1, 1])
-      cylAt(0.15, 0.05, MAT.dark, sgn * L * 0.30, H + 0.03, 0, 'y', g);
-    // 底部窄缝发光面 + 两侧挡光板
-    const face = new T.Mesh(new T.BoxGeometry(L * 0.94, 0.02, 0.14), emitMat);
-    face.position.y = -0.008; g.add(face);
-    for (const sz of [-1, 1])
-      boxAt(L * 0.96, 0.10, 0.06, MAT.dark, 0, -0.02, sz * 0.09, g);
-    // 端部接头
-    cylAt(0.06, 0.14, MAT.body, L / 2 + 0.05, H * 0.62, 0, 'x', g);
-    // 灯珠沿缝排成一线，向下
-    for (let k = 0; k < 11; k++) {
-      const p = new T.Vector3((k / 10 - 0.5) * L * 0.90, -0.012, 0);
-      addEmitter(p, { dir0: DOWN, half: 0.22 });
-      if (k % 2 === 0) addSpot(p, { dir0: DOWN, half: 0.30, shadow: k === 5 });
-    }
-    // 显示层光晕：沿底部窄缝布五团，表现线光源的连续出光
-    for (const hx of [-L * 0.36, -L * 0.18, 0, L * 0.18, L * 0.36])
-      haloSpecs.push({ x: hx, y: -0.02, z: 0, w: L * 0.16, h: L * 0.16, strength: 0.65 });
-    volSpec = { kind: 'slab', w: L, d: 0.36, alpha: 0.32 };
 
   } else { // tunnel
     // OPT 拱形/隧道光源（LVS / LIU 系列）实物是「长条凹槽灯」：

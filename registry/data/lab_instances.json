@@ -116,25 +116,6 @@
       "note": "圆顶光罩裙边安装，角度固定"
     },
     {
-      "instance_id": "LAB-01/LPG",
-      "model_id": "UNVERIFIED::LPG",
-      "mount_type": "top_bracket",
-      "mount_point": { "unit_kind": "illustrative", "x_u": 0.0, "y_u": 8.0, "z_u": 0.0,
-        "note": "x/z 为光轴基准；y_u = 安装高度 h/10（U=10）" },
-      "baseline_orientation": { "yaw_base_deg": 0.0, "pitch_base_deg": 78.0 },
-      "allowed_h_range_mm": [40, 200],
-      "allowed_tilt_range_deg": [20, 90],
-      "allowed_azimuth_range_deg": [-180, 180],
-      "default_h_mm": 80,
-      "default_tilt_deg": 78,
-      "default_azimuth_deg": 0,
-      "power_channel": null,
-      "enabled_default": true,
-      "reality_level": "C",
-      "pending_review": [],
-      "note": "线光源配线阵，臂长与内倾角可调"
-    },
-    {
       "instance_id": "LAB-01/TUG",
       "model_id": "UNVERIFIED::TUG",
       "mount_type": "top_bracket",

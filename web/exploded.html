@@ -473,6 +473,10 @@ function buildLight(spec){
   const shape = spec.shape || 'ring';
   const r = spec.radius || 0.62;
 
+  /* 线扫照明未配置：线型光源（LPG）已下线，这里不生成任何灯具几何，
+     也不拿条形光等其它形态顶替；标签仍显示「线扫照明未配置」。 */
+  if (shape === 'none') return centered(new T.Group(), 0.01, 0);
+
   if (shape === 'ring'){
     const housing = new T.Mesh(new T.TorusGeometry(r, 0.075, 14, 64), m('body'));
     housing.rotation.x = Math.PI/2; inner.add(housing);
@@ -566,23 +570,6 @@ function buildLight(spec){
       handle.position.set(sx * 0.82, 0.1, 0); inner.add(handle);
     }
     return centered(inner, 0.32, 0.0);
-  }
-
-  if (shape === 'line'){
-    /* 线光：一条长条，配线阵 */
-    const L = spec.length || 1.6;
-    const body = new T.Mesh(new T.RoundedBoxGeometry(L, 0.16, 0.13, 3, 0.035), m('body'));
-    inner.add(body);
-    const strip = new T.Mesh(new T.BoxGeometry(L*0.94, 0.02, 0.03),
-      new T.MeshBasicMaterial({color:0xfff4dc}));
-    strip.position.y = -0.085; inner.add(strip);
-    const halo = makeGlow(L*1.4, 0xffe9c0, 0.14);
-    halo.position.y = -0.1; inner.add(halo);
-    for (const sx of [-1, 1]){
-      const cap = new T.Mesh(new T.CylinderGeometry(0.05, 0.05, 0.06, 12), m('plate'));
-      cap.rotation.z = Math.PI/2; cap.position.set(sx * (L/2 + 0.02), 0, 0); inner.add(cap);
-    }
-    return centered(inner, 0.22, 0.0);
   }
 
   /* tunnel：隧道光，环形腔体 */

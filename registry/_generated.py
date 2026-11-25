@@ -236,42 +236,6 @@ _BUNDLE_JSON = r'''{
         180
       ],
       "allowed_h_range_mm": [
-        40,
-        200
-      ],
-      "allowed_tilt_range_deg": [
-        20,
-        90
-      ],
-      "baseline_orientation": {
-        "pitch_base_deg": 78.0,
-        "yaw_base_deg": 0.0
-      },
-      "default_azimuth_deg": 0,
-      "default_h_mm": 80,
-      "default_tilt_deg": 78,
-      "enabled_default": true,
-      "instance_id": "LAB-01/LPG",
-      "model_id": "UNVERIFIED::LPG",
-      "mount_point": {
-        "note": "x/z 为光轴基准；y_u = 安装高度 h/10（U=10）",
-        "unit_kind": "illustrative",
-        "x_u": 0.0,
-        "y_u": 8.0,
-        "z_u": 0.0
-      },
-      "mount_type": "top_bracket",
-      "note": "线光源配线阵，臂长与内倾角可调",
-      "pending_review": [],
-      "power_channel": null,
-      "reality_level": "C"
-    },
-    {
-      "allowed_azimuth_range_deg": [
-        -180,
-        180
-      ],
-      "allowed_h_range_mm": [
         16,
         70
       ],
@@ -722,70 +686,6 @@ _BUNDLE_JSON = r'''{
         "vendor": "C"
       },
       "geometry": null,
-      "model_id": "UNVERIFIED::LPG",
-      "model_name": null,
-      "optical": {
-        "photometry": {
-          "half_angle_deg": null,
-          "kind": "directional",
-          "table": null
-        },
-        "polarization": {
-          "enabled": false,
-          "extinction_ratio": null
-        }
-      },
-      "radiometry": {
-        "calibration": null,
-        "flux_lm": null,
-        "illuminance_lux": null,
-        "radiance": null
-      },
-      "reality_level": "C",
-      "revision": null,
-      "spectral": {
-        "curve_refs": []
-      },
-      "type_id": "LPG",
-      "vendor": null,
-      "warnings": [
-        "结构示意 · 非真实产品型号"
-      ]
-    },
-    {
-      "datasheet_ref": null,
-      "emitting_surface": {
-        "normal": [
-          0,
-          -1,
-          0
-        ]
-      },
-      "evidence": {
-        "refs": [],
-        "unverified": [
-          "vendor",
-          "model_name",
-          "revision",
-          "datasheet_ref",
-          "geometry",
-          "radiometry.flux_lm",
-          "radiometry.radiance",
-          "radiometry.illuminance_lux",
-          "optical.photometry.table",
-          "optical.polarization.extinction_ratio"
-        ]
-      },
-      "field_status": {
-        "geometry": "C",
-        "model_name": "C",
-        "radiometry.flux_lm": "C",
-        "radiometry.illuminance_lux": "C",
-        "radiometry.radiance": "C",
-        "spectral.curve_refs": "C",
-        "vendor": "C"
-      },
-      "geometry": null,
       "model_id": "UNVERIFIED::TUG",
       "model_name": null,
       "optical": {
@@ -959,28 +859,6 @@ _BUNDLE_JSON = r'''{
       "reality_level": "C",
       "shape": "dome",
       "type_id": "DS"
-    },
-    {
-      "allowed_install_types": [
-        "top_bracket"
-      ],
-      "emitting_semantics": "line_slit",
-      "form_label": "线光源",
-      "geometry_template": {
-        "family_shape": "line",
-        "fields": [
-          "length_u",
-          "slit_width_u"
-        ],
-        "note": "底部窄缝出光，示意比例，非真实尺寸",
-        "source": "core/scene.py::_light_geometry + web/lab.html::buildLightModel",
-        "unit_kind": "illustrative"
-      },
-      "note": "线阵配线光，窄缝出光",
-      "photometry_default": "directional",
-      "reality_level": "C",
-      "shape": "line",
-      "type_id": "LPG"
     },
     {
       "allowed_install_types": [

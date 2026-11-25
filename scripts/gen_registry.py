@@ -30,7 +30,7 @@ from registry.validation import (  # noqa: E402
     load_data, load_schemas, spectral_scope_statement, validate_all,
 )
 
-_TYPE_ORDER = ["RS", "2BS", "HFS", "PHFS", "CO", "DS", "LPG", "TUG"]
+_TYPE_ORDER = ["RS", "2BS", "HFS", "PHFS", "CO", "DS", "TUG"]
 
 # 有旧值来源、可逐字段对照的静态安装字段。
 LEGACY_COMPARED_FIELDS = (
