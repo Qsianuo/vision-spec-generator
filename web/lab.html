@@ -1040,7 +1040,7 @@ let softEmissives = [];  // 柔光罩/漫射板：低亮、半透明
 let lampSurfaces = [];   // 灯体非发光件：关灯后回到「未通电」外观
 let dirLight = null;
 let hemi = null;
-let volSpec = null;
+let volSpecs = [];    // 光幕规格表：一个灯体一束，条形光就是两条
 
 function lampRGB() {
   if (S.tint !== 'white') {
@@ -1127,7 +1127,7 @@ function buildLightModel(geo) {
   clearGroup(lightGroup);
   lightGroup.add(volumeGroup);
   clearGroup(volumeGroup);
-  emitters = []; spots = []; volumes = []; emissives = []; softEmissives = []; volSpec = null;
+  emitters = []; spots = []; volumes = []; emissives = []; softEmissives = []; volSpecs = [];
   lampSurfaces = [];
   dirLight = null; hemi = null;
 
@@ -1174,7 +1174,7 @@ function buildLightModel(geo) {
     for (const [hx, hz] of [[R, 0], [-R, 0], [0, R], [0, -R]])
       haloSpecs.push({ x: hx, y: 0.02, z: hz, w: R * 0.55, h: R * 0.55, strength: 0.85 });
     haloSpecs.push({ x: 0, y: 0.02, z: 0, w: R * 2.1, h: R * 2.1, strength: 0.30 });
-    volSpec = { kind: 'curtain', rTop: R, alpha: 0.30 };
+    volSpecs = [{ kind: 'curtain', rTop: R, alpha: 0.30 }];
 
   } else if (shape === 'bars') {
     const B = clamp(fw * 0.5 + 10, 18, 40) / U;
@@ -1196,7 +1196,13 @@ function buildLightModel(geo) {
     // 显示层光晕：两条灯各沿长度布三团，读作灯缝外溢，不画成整条白墙
     for (const s of [-1, 1]) for (const z of [-L * 0.30, 0, L * 0.30])
       haloSpecs.push({ x: s * B, y: -0.01, z, w: 0.85, h: 0.85, strength: 0.70 });
-    volSpec = { kind: 'slab', w: (B + 0.14) * 2, d: L, alpha: 0.40 };
+    // 一灯一束：两块灯体各自一条锥形光幕，绑定在自己的 x 上，随方位角/高度一起动。
+    // 旧版是一整块 w = 2B + 0.28 的方箱，四条竖边各亮一次，被误读成「四个方向的光路」；
+    // 这里不做隐藏，改为按灯体数量生成 —— 两灯 = 两束，不许多也不许少。
+    volSpecs = [-1, 1].map((s) => ({
+      kind: 'curtain', rTop: 1, rBot: 1.25, alpha: 0.12,
+      x0: s * B, sx: 0.26, sz: L * 0.45, beamBlade: true,
+    }));
 
   } else if (shape === 'panel') {
     // 面光源按 OPT 背光源（FL / FLA / FLC / FLP 系列）的真实用法建模：
@@ -1258,7 +1264,7 @@ function buildLightModel(geo) {
     for (const sx of [-1, 1]) for (const sz of [-1, 1])
       haloSpecs.push({ x: sx * PW * 0.34, y: BH + 0.02, z: sz * PD * 0.34,
         w: pr * 0.40, h: pr * 0.40, strength: 0.35 });
-    volSpec = null;                                    // 背光不画光幕柱体
+    volSpecs = [];                                     // 背光不画光幕柱体
 
   } else if (shape === 'coax') {
     lightDim = { r: 0.34, mz: -0.21, top: 0.44 };
@@ -1286,7 +1292,7 @@ function buildLightModel(geo) {
     // 因此把两团很轻的辉光挪到镜头下方的出光口，读作光从同轴口溢出。
     haloSpecs.push({ x: 0, y: -0.12, z: 0, w: W * 2.0, h: W * 2.0, strength: 0.75 });
     haloSpecs.push({ x: 0, y: -0.34, z: 0, w: W * 1.2, h: W * 1.2, strength: 0.35 });
-    volSpec = { kind: 'curtain', rTop: 0.16, alpha: 0.26 };
+    volSpecs = [{ kind: 'curtain', rTop: 0.16, alpha: 0.26 }];
 
   } else if (shape === 'dome') {
     const R = clamp(fw * 0.8 + 14, 26, 52) / U;
@@ -1344,7 +1350,7 @@ function buildLightModel(geo) {
     for (const sx of [-1, 1])
       haloSpecs.push({ x: sx * R * 0.72, y: R * 0.18, z: 0,
         w: R * 0.45, h: R * 0.45, strength: 0.08 });
-    volSpec = { kind: 'curtain', rTop: R * 0.96, alpha: 0.13 };
+    volSpecs = [{ kind: 'curtain', rTop: R * 0.96, alpha: 0.13 }];
 
   } else { // tunnel
     // OPT 拱形/隧道光源（LVS / LIU 系列）实物是「长条凹槽灯」：
@@ -1410,7 +1416,7 @@ function buildLightModel(geo) {
     // 显示层光晕：拱内三团柔光，贴着白色漫反射内衬，不做成整条白幕
     for (const hx of [-L * 0.30, 0, L * 0.30])
       haloSpecs.push({ x: hx, y: R * 0.45, z: 0, w: R * 1.1, h: R * 1.1, strength: 0.45 });
-    volSpec = { kind: 'curtain', rTop: R * 0.94, alpha: 0.16 };
+    volSpecs = [{ kind: 'curtain', rTop: R * 0.94, alpha: 0.16 }];
   }
 
   lightGroup.add(g);
@@ -1444,8 +1450,10 @@ function applyGlowSpecs(specs) {
 function buildVolumeObjects() {
   clearGroup(volumeGroup);
   volumes = [];
-  if (!volSpec) return;
-  makeVolume(volSpec.kind, volSpec.alpha);
+  for (const spec of volSpecs) {
+    const rec = makeVolume(spec.kind, spec.alpha);
+    rec.spec = spec;
+  }
 }
 
 /* ── 安装、取景、光束几何 ─────────────────────────────────── */
@@ -1483,31 +1491,35 @@ function applyMount() {
 function refreshGeometry() {
   const h = lightGroup.position.y;
   const H = Math.max(h - 0.12, 0.2);   // 底面离台面 1.2 mm，避免共面 z-fighting
-  if (volSpec && volumes.length) {
-    const v = volumes[0];
+  for (const v of volumes) {
+    const spec = v.spec;
     const u = v.mat.uniforms;
-    u.uH.value = H;
-    if (volSpec.kind === 'slab') {
-      // 条光/面光/线光在空气里没有清晰边界，画成从灯具垂到台面的柱体就成了白墙。
+    if (!spec) continue;
+    if (spec.kind === 'slab') {
+      // 条光/面光在空气里没有清晰边界，画成从灯具垂到台面的柱体就成了白墙。
       // 只保留贴台面的薄雾层，光"落"在工件上，不遮挡视线。
       // uH 必须用薄层自身高度：若传整灯高度，vT 会整段落在 shader 饱和区，
       // 顶边不淡出，薄雾又变回一个方碗。
       const Hs = Math.min(H * 0.42, 2.3);
-      const geo = new T.BoxGeometry(volSpec.w, Hs, volSpec.d);
+      const geo = new T.BoxGeometry(spec.w, Hs, spec.d);
       u.uH.value = Hs;
-      v.mesh.position.y = -(H - Hs / 2);
+      u.uW.value = spec.w;
+      u.uD.value = spec.d;
+      v.mesh.position.set(spec.x0 || 0, -(H - Hs / 2), 0);
       v.mesh.geometry.dispose();
       v.mesh.geometry = geo;
-      u.uW.value = volSpec.w;
-      u.uD.value = volSpec.d;
     } else {
       const tilt = S.tilt * D2R;
-      let rBot = volSpec.rTop - H / Math.max(Math.tan(tilt), 0.05);
-      rBot = clamp(Math.abs(rBot), 0.02, volSpec.rTop * 1.6);
-      const geo = new T.CylinderGeometry(volSpec.rTop, rBot, H, 56, 1, true);
+      // 条形光的每束光幕用固定收扩比（灯条到台面略张开）；其余灯型仍按发光角反算底半径
+      let rBot = spec.rBot !== undefined
+        ? spec.rBot
+        : spec.rTop - H / Math.max(Math.tan(tilt), 0.05);
+      rBot = clamp(Math.abs(rBot), 0.02, spec.rTop * 1.6);
+      const geo = new T.CylinderGeometry(spec.rTop, rBot, H, spec.beamBlade ? 40 : 56, 1, true);
       geo.translate(0, -H / 2, 0);
       u.uH.value = H;
-      v.mesh.position.y = 0;
+      v.mesh.scale.set(spec.sx || 1, 1, spec.sz || 1);
+      v.mesh.position.set(spec.x0 || 0, 0, 0);
       v.mesh.geometry.dispose();
       v.mesh.geometry = geo;
     }
