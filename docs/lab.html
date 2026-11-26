@@ -37,6 +37,8 @@ a{color:inherit;text-decoration:none}
   transition:all 140ms var(--ease-snappy);
 }
 .back:hover{border-color:var(--line2); color:var(--ink1); background:var(--surface2)}
+.handoff{border-color:var(--accent); color:var(--accent-hi); background:var(--accent-soft)}
+.handoff:hover{border-color:var(--accent-hi); background:#ffffff12}
 .brand{display:flex; align-items:center; gap:10px}
 .brand-dot{width:8px; height:8px; border-radius:50%; background:var(--accent); box-shadow:0 0 10px var(--accent)}
 .brand h1{font-size:15px; font-weight:500; color:var(--ink1); margin:0; letter-spacing:.01em}
@@ -226,6 +228,7 @@ input[type=range]::-moz-range-thumb{width:13px; height:13px; border-radius:50%; 
 <div class="app">
   <header class="topbar">
     <a class="back" href="/studio" id="backBtn">← 返回工作台</a>
+    <a class="back handoff" href="#" id="toSelBtn" title="把当前打光结论带回选型助手，替换方案里的安装 / 打光角度" style="display:none">→ 回传结论到选型助手</a>
     <div class="brand"><span class="brand-dot"></span><h1>光学实验室 · 打光调试</h1></div>
     <div class="top-meta">
       <span class="cur-light" id="curLight">RS · 环形光</span>
@@ -372,13 +375,16 @@ const U = 10;                       // 1 场景单位 = 10 mm
 const DOWN = new T.Vector3(0, -1, 0);
 
 /* ── 状态 ─────────────────────────────────────────────────── */
+/* 四色与页面色片一一对应；非法值回退白光，色温只对白光有意义。 */
+const TINT_LABEL = { white: '白光', blue: '蓝光', red: '红光', green: '绿光' };
+const validTint = (v) => (v && TINT_LABEL[v] ? v : 'white');
 const qs = new URLSearchParams(location.search);
 const S = {
   series: qs.get('series') || 'RS',
   fovW: parseFloat((qs.get('fov') || '15x12').split('x')[0]) || 15,
   fovH: parseFloat((qs.get('fov') || '15x12').split('x')[1]) || 12,
   wd: clamp(parseFloat(qs.get('wd')) || 160, 80, 400),
-  on: true, bright: 75, tint: 'white', cct: 5000,
+  on: true, bright: 75, tint: validTint(qs.get('tint')), cct: 5000,
   h: 80, tilt: 78, azim: 0,
   exposure: 1.0, lockView: false, view: 'rig',
   beam: true, fovBox: true, hardware: true,
@@ -1865,8 +1871,7 @@ $('tintChips').addEventListener('click', (e) => {
   const b = e.target.closest('.chip');
   if (!b) return;
   S.tint = b.dataset.tint;
-  document.querySelectorAll('#tintChips .chip').forEach(c => c.classList.toggle('on', c === b));
-  $('wrapCct').classList.toggle('disabled', S.tint !== 'white');
+  syncTint();
   updatePower();
   updateHud();
 });
@@ -1947,6 +1952,14 @@ function syncControls(series) {
   $('wrapTilt').classList.toggle('disabled', !d.tiltable);
 }
 
+/* URL 带入的 tint 落到色片高亮与色温可用状态，点击色片也走这里 */
+function syncTint() {
+  document.querySelectorAll('#tintChips .chip').forEach(c => {
+    c.classList.toggle('on', c.dataset.tint === S.tint);
+  });
+  $('wrapCct').classList.toggle('disabled', S.tint !== 'white');
+}
+
 async function fetchLab(series) {
   // 静态站（GitHub Pages）：数据由 lab-data.js 本地生成，
   // 与 core/scene.py::build_lab 的返回值逐字段等价，无需 Python 后端。
@@ -1993,6 +2006,7 @@ async function boot() {
   buildCamRig();
   buildLightModel(lightGeo);
   syncControls(S.series);
+  syncTint();
   $('sHeight').value = S.h; $('sTilt').value = S.tilt;
   $('sBright').value = S.bright; $('sCct').value = S.cct;
   applyMount();
@@ -2002,6 +2016,48 @@ async function boot() {
   syncVMHead();
   frame();
 }
+
+/* ── 结论回传：选型助手跳来时带 ret=<回跳地址>，这里把当前打光调试结果拼回去 ── */
+(function initHandoff() {
+  const ret = qs.get('ret');
+  const btn = $('toSelBtn');
+  if (!ret || !btn) return;
+  btn.style.display = '';
+  btn.addEventListener('click', (e) => {
+    e.preventDefault();
+    const payload = {
+      vsLabHandoff: 1,
+      form: S.series, tint: S.tint,
+      h: String(Math.round(S.h)), tilt: String(Math.round(S.tilt)),
+      azim: String(Math.round(S.azim)), wd: String(Math.round(S.wd)),
+      bright: String(S.bright)
+    };
+    // 首选：本页是选型助手用 rel=opener 打开的，直接把结论发回那个标签页，
+    // 让它在原地替换方案卡片。file:// 与 http:// 都能收到，不受跨协议跳转限制。
+    if (window.opener && !window.opener.closed) {
+      try {
+        window.opener.postMessage(payload, '*');
+        window.opener.focus();
+        const old = btn.textContent;
+        btn.textContent = '✓ 已回传到选型助手';
+        setTimeout(() => { btn.textContent = old; }, 2400);
+        return;
+      } catch (_) { /* opener 跨源受限时退回 URL 方式 */ }
+    }
+    // 兜底：opener 不可用（用户把实验室链接单独打开）时，退回带参数的 URL 新开标签。
+    const q = new URLSearchParams();
+    q.set('labForm', payload.form);
+    q.set('labTint', payload.tint);
+    q.set('labH', payload.h);
+    q.set('labTilt', payload.tilt);
+    q.set('labAzim', payload.azim);
+    q.set('labWd', payload.wd);
+    q.set('labBright', payload.bright);
+    const u = new URL(ret, location.href);
+    u.search = u.search ? u.search + '&' + q.toString() : '?' + q.toString();
+    window.open(u.toString(), '_blank', 'noopener');
+  });
+})();
 
 $('ver').textContent = LabData.version;
 boot();
