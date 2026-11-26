@@ -1,75 +1,50 @@
-# PolyForm Noncommercial License 1.0.0
+# 专有软件许可 · Proprietary License
 
-<https://polyformproject.org/licenses/noncommercial/1.0.0>
+Copyright (c) 2026 钱硕 (GitHub: Qsianuo). All rights reserved.
+版权所有，保留一切权利。
 
-Required Notice: Copyright (c) 2026 钱硕 (GitHub: Qsianuo)
+本仓库及其全部内容（源代码、文档、数据、图形与三维场景，以下合称「本软件」）为闭源专有软件。
+除本文件明确授予的权利外，未授予任何其他权利；未明确授予即视为保留。
 
-## Acceptance
+## 1. 未授予的许可
 
-In order to get any license under these terms, you must agree to them as both strict obligations and conditions to all your licenses.
+未经版权持有人事先书面许可，任何人不得实施下列行为：
 
-## Copyright License
+1. 复制、下载、镜像、公开转载或传播本软件的全部或任何部分；
+2. 修改、翻译、改编本软件，或基于本软件创作衍生作品；
+3. 分发、出租、出借、销售、转授权，或将本软件整体或部分集成进任何产品或服务；
+4. 反向工程、反编译、反汇编，或以其他方式试图获取本软件的源代码或内部设计（法律强制允许且不可排除的情形除外）；
+5. 移除、遮蔽、篡改本软件中的任何版权声明、标识或权利声明；
+6. 将本软件、其源代码或其输出结果用于训练机器学习模型、构建数据集，或作为人工智能系统的训练、微调、评测语料；
+7. 将本软件用于对外提供商业化服务，包括但不限于 SaaS、代运营、咨询交付。
 
-The licensor grants you a copyright license for the software to do everything you might do with the software that would otherwise infringe the licensor's copyright in it for any permitted purpose.  However, you may only distribute the software according to [Distribution License](#distribution-license) and make changes or new works based on the software according to [Changes and New Works License](#changes-and-new-works-license).
+## 2. 授权范围内的访问
 
-## Distribution License
+经版权持有人书面授权（含被授予仓库协作权限）的人员，可在授权范围内查看、运行与修改本软件，
+用于开发、维护、评审本软件本身。该授权不构成对上述第 1 条任何行为的许可，且可随时撤回。
 
-The licensor grants you an additional copyright license to distribute copies of the software.  Your license to distribute covers distributing the software with changes and new works permitted by [Changes and New Works License](#changes-and-new-works-license).
+## 3. 第三方组件
 
-## Notices
+本软件包含的第三方组件不适用本许可，仍受其各自许可证约束，例如：
 
-You must ensure that anyone who gets a copy of any part of the software from you also gets a copy of these terms or the URL for them above, as well as copies of any plain-text lines beginning with `Required Notice:` that the licensor provided with the software.  For example:
+- `web/vendor/three.min.js`、`docs/vendor/three.min.js`：three.js（MIT License，Copyright © 2010-2024 three.js authors）
 
-> Required Notice: Copyright Yoyodyne, Inc. (http://example.com)
+第三方组件的许可声明见 `THIRD_PARTY_NOTICES.md`。若本许可与第三方许可证冲突，就该第三方组件而言以其原许可证为准。
 
-## Changes and New Works License
+## 4. 无担保
 
-The licensor grants you an additional copyright license to make changes and new works based on the software for any permitted purpose.
+本软件按「现状」提供，不附带任何明示或默示的担保，包括但不限于适销性、特定用途适用性、准确性及不侵权担保。
+本软件输出的选型结果与计算结论仅供工程参考，不替代实拍验证、厂商规格书或专业判断。
+在任何情况下，版权持有人均不对因使用或无法使用本软件而产生的任何直接、间接、偶然、特殊或后果性损害承担责任。
 
-## Patent License
+## 5. 终止
 
-The licensor grants you a patent license for the software that covers patent claims the licensor can license, or becomes able to license, that you would infringe by using the software.
+违反本文件任一条款，依本文件取得的全部权利自动终止。终止后须立即停止使用本软件，并销毁持有的全部副本。
 
-## Noncommercial Purposes
+## 6. 适用法律与争议解决
 
-Any noncommercial purpose is a permitted purpose.
+本文件适用中华人民共和国法律。因本软件产生的争议，双方应先行协商；协商不成的，提交版权持有人住所地有管辖权的人民法院管辖。
 
-## Personal Uses
+## 7. 联系
 
-Personal use for research, experiment, and testing for the benefit of public knowledge, personal study, private entertainment, hobby projects, amateur pursuits, or religious observance, without any anticipated commercial application, is use for a permitted purpose.
-
-## Noncommercial Organizations
-
-Use by any charitable organization, educational institution, public research organization, public safety or health organization, environmental protection organization, or government institution is use for a permitted purpose regardless of the source of funding or obligations resulting from the funding.
-
-## Fair Use
-
-You may have "fair use" rights for the software under the law. These terms do not limit them.
-
-## No Other Rights
-
-These terms do not allow you to sublicense or transfer any of your licenses to anyone else, or prevent the licensor from granting licenses to anyone else.  These terms do not imply any other licenses.
-
-## Patent Defense
-
-If you make any written claim that the software infringes or contributes to infringement of any patent, your patent license for the software granted under these terms ends immediately. If your company makes such a claim, your patent license ends immediately for work on behalf of your company.
-
-## Violations
-
-The first time you are notified in writing that you have violated any of these terms, or done anything with the software not covered by your licenses, your licenses can nonetheless continue if you come into full compliance with these terms, and take practical steps to correct past violations, within 32 days of receiving notice.  Otherwise, all your licenses end immediately.
-
-## No Liability
-
-***As far as the law allows, the software comes as is, without any warranty or condition, and the licensor will not be liable to you for any damages arising out of these terms or the use or nature of the software, under any kind of legal claim.***
-
-## Definitions
-
-The **licensor** is the individual or entity offering these terms, and the **software** is the software the licensor makes available under these terms.
-
-**You** refers to the individual or entity agreeing to these terms.
-
-**Your company** is any legal entity, sole proprietorship, or other kind of organization that you work for, plus all organizations that have control over, are under the control of, or are under common control with that organization.  **Control** means ownership of substantially all the assets of an entity, or the power to direct its management and policies by vote, contract, or otherwise.  Control can be direct or indirect.
-
-**Your licenses** are all the licenses granted to you for the software under these terms.
-
-**Use** means anything you do with the software requiring one of your licenses.
+商用授权、合作或其他许可事宜，请通过 GitHub 账号 [Qsianuo](https://github.com/Qsianuo) 联系版权持有人。
