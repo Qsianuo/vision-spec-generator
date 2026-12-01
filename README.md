@@ -1,5 +1,7 @@
 # vision-spec-generator · 机器视觉成像方案自动生成器
 
+**中文** · [English](README.en.md)
+
 [![tests](https://github.com/Qsianuo/vision-spec-generator/actions/workflows/tests.yml/badge.svg)](https://github.com/Qsianuo/vision-spec-generator/actions/workflows/tests.yml)
 [![license: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
 [![demo](https://img.shields.io/badge/demo-online-2ea44f.svg)](https://qsianuo.github.io/vision-spec-generator/)
