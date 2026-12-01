@@ -1,0 +1,55 @@
+name: 算错了 / 跑不起来
+description: 方案数值不对、结果反直觉、报错或崩溃
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        没有输入参数基本无法复现，请把命令贴全。
+
+  - type: textarea
+    id: command
+    attributes:
+      label: 执行的命令
+      placeholder: python run.py --task 表面划痕 --accuracy 0.01 --fov 12x10 --wd 130
+    validations:
+      required: true
+
+  - type: textarea
+    id: expected
+    attributes:
+      label: 你认为应该是多少，依据是什么
+      description: 可以写公式、厂商样本、实拍经验；有出处更好
+    validations:
+      required: true
+
+  - type: textarea
+    id: actual
+    attributes:
+      label: 实际输出
+      description: 贴方案书里的关键数值或报错堆栈
+    validations:
+      required: true
+
+  - type: input
+    id: env
+    attributes:
+      label: 环境
+      placeholder: Windows 11 / Python 3.12 / ffmpeg 已安装
+    validations:
+      required: true
+
+  - type: dropdown
+    id: area
+    attributes:
+      label: 涉及环节
+      options:
+        - 相机（分辨率 / 曝光 / 帧率）
+        - 镜头（焦距 / 工作距离 / 景深）
+        - 光源（形态 / 安装 / 覆盖率）
+        - 自检复算与反解
+        - 图像诊断
+        - 三维实验室
+        - 其他
+    validations:
+      required: true

@@ -1,13 +1,18 @@
 # vision-spec-generator · 机器视觉成像方案自动生成器
 
+[![tests](https://github.com/Qsianuo/vision-spec-generator/actions/workflows/tests.yml/badge.svg)](https://github.com/Qsianuo/vision-spec-generator/actions/workflows/tests.yml)
+[![license: GPL-3.0](https://img.shields.io/badge/license-GPL--3.0-blue.svg)](LICENSE)
+[![demo](https://img.shields.io/badge/demo-online-2ea44f.svg)](https://qsianuo.github.io/vision-spec-generator/)
+
 输入一张样品图和四行检测需求，输出一套可落地的成像方案：相机、镜头、光源、控制器，
 并附上每一步的计算式、出处和自检结论。
 
 一句话主张：**让选型从"填表算数"变成"看图说话"——先判断这张图能不能检出，再倒推还缺什么硬件。**
 
-版本：v0.6.7
-
-**在线演示**：https://qsianuo.github.io/vision-spec-generator/ （GitHub Pages / `docs/`，光学实验室 3D 静态版，无需后端）
+- **在线演示**：<https://qsianuo.github.io/vision-spec-generator/> — 3D 光学实验室，免安装、无需后端
+- **一行跑通**：`python run.py --task 表面划痕 --accuracy 0.01 --fov 12x10 --wd 130`
+- **环境**：Python 3.10+，零第三方依赖；图像诊断可选 `ffmpeg`
+- **版本**：v0.6.7
 
 ---
 
@@ -97,7 +102,7 @@
 python run.py --task 表面划痕 --accuracy 0.01 --fov 12x10 --wd 130
 
 # 带样品图（图像诊断 + 光源修正建议）
-python run.py --image data/samples/image163.png --task 平面字符 --accuracy 0.05 --fov 40x33 --wd 300
+python run.py --image data/samples/sample_part.png --task 平面字符 --accuracy 0.05 --fov 40x33 --wd 300
 
 # 曲面亮盖上的字符：声明表面，避免 90° 直射产生镜面强反光
 python run.py --image <你的瓶盖图.jpg> --task 平面字符 --surface 曲面 --accuracy 0.05 --fov 30x30
@@ -458,3 +463,12 @@ Copyright (C) 2026 钱硕（GitHub: [Qsianuo](https://github.com/Qsianuo)）。
 第三方组件（three.js 等）不适用本许可，仍按其原许可证执行，声明见 [`THIRD_PARTY_NOTICES.md`](THIRD_PARTY_NOTICES.md)。
 
 > 本段是对许可证的通俗说明，**不构成法律意见**；条款以 `LICENSE` 全文为准。涉及商业分发或专利事项时，建议由专业律师确认。
+
+---
+
+## 参与
+
+拿真实项目参数跑一遍、把算错的地方指出来，是这个项目最需要的贡献。具体见 [CONTRIBUTING.md](CONTRIBUTING.md)。
+
+- 算错 / 报错：[提 Issue](https://github.com/Qsianuo/vision-spec-generator/issues/new?template=bug_report.yml)，请附完整命令
+- 新场景 / 新品类：[提建议](https://github.com/Qsianuo/vision-spec-generator/issues/new?template=feature_request.yml)
