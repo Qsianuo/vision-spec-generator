@@ -104,11 +104,11 @@ footer{margin-top:64px;padding:22px 0 40px;border-top:1px solid var(--line);
     <h1>机器视觉选型<br />与 <em>打光调试</em> 可视化</h1>
     <p class="lede">
       按视野、精度与工作距离反推相机、镜头与光源方案，并用三维场景直接观察打光效果。
-      本页是仓库内的静态演示页（docs/），无需安装、无需后端。
+      本页是托管在 GitHub Pages 上的静态演示，无需安装、无需后端。
     </p>
 
     <a class="cta" href="lab.html">
-      <div class="cta-top">STATIC DEMO / 3D</div>
+      <div class="cta-top">ONLINE DEMO / 3D</div>
       <h2>打开光学实验室 <span>→</span></h2>
       <p>在本地光学实验室选择 CST、BMT、LOTS 面阵试验台参考资料，查看设备说明并切换标准、四立柱与便携双支柱结构；8 种光源形态可调。</p>
     </a>
@@ -121,9 +121,9 @@ footer{margin-top:64px;padding:22px 0 40px;border-top:1px solid var(--line);
   </section>
 
   <section class="note">
-    <h3>关于这个静态版</h3>
+    <h3>关于这个在线版本</h3>
     <p>
-      静态版只含前端资源。这里的三维实验室把选型计算内嵌到了
+      GitHub Pages 只能托管静态文件。这里的三维实验室把选型计算内嵌到了
       <code>lab-data.js</code>，与本地 <code>core/scene.py::build_lab()</code> 的返回值逐字段等价，
       因此换灯型、改视野、改工作距离的行为和本地版一致。
     </p>
@@ -131,7 +131,7 @@ footer{margin-top:64px;padding:22px 0 40px;border-top:1px solid var(--line);
       完整的<strong>方案工作台</strong>（任务选型、图纸解析、方案书生成、3D 拆解）依赖 Python 后端，
       需要克隆仓库后在本机启动：
     </p>
-    <pre><i># 仓库已转私有，需先取得访问权限；克隆后启动本地服务，访问 http://127.0.0.1:8848/</i>
+    <pre><i># 克隆并启动本地服务，然后访问 http://127.0.0.1:8848/</i>
 git clone https://github.com/Qsianuo/vision-spec-generator.git
 cd vision-spec-generator
 python demo_server.py 8848</pre>
@@ -144,7 +144,7 @@ python demo_server.py 8848</pre>
 
   <footer>
     <span>VISION SPEC GENERATOR · STATIC DEMO</span>
-    <span id="foot">main : docs（静态版，不对外发布）</span>
+    <span id="foot">GitHub Pages / main : docs</span>
   </footer>
 </div>
 <script>
