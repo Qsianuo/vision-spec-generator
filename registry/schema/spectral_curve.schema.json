@@ -1,0 +1,137 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "registry/schema/spectral_curve.schema.json",
+  "title": "SpectralCurve",
+  "description": "光谱曲线占位结构（五类 kind 判别）。S1 阶段数据为空；绝对类须 reality_level=A 且带测量条件。",
+  "type": "object",
+  "additionalProperties": false,
+  "required": ["curve_id", "kind", "wavelength", "values", "source", "conditions", "uncertainty"],
+  "properties": {
+    "curve_id": { "type": "string", "minLength": 1 },
+    "kind": {
+      "type": "string",
+      "enum": ["relative_spd", "absolute_spectral_irradiance", "absolute_spectral_radiance", "filter_transmittance", "sensor_qe"]
+    },
+    "wavelength": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "range"],
+      "properties": {
+        "unit": { "const": "nm" },
+        "range": { "$ref": "#/definitions/range_pair" },
+        "step_nm": { "type": ["number", "null"], "minimum": 0 },
+        "samples_nm": { "type": ["array", "null"], "items": { "type": "number" } }
+      }
+    },
+    "values": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit", "samples"],
+      "properties": {
+        "unit": {
+          "type": "string",
+          "enum": ["relative", "W*m^-2*nm^-1", "W*sr^-1*m^-2*nm^-1", "1", "e-/photon"]
+        },
+        "samples": { "type": "array", "items": { "type": "number" } }
+      }
+    },
+    "source": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["reality_level", "ref", "instrument", "cal_date"],
+      "properties": {
+        "reality_level": { "type": "string", "enum": ["A", "B", "C"] },
+        "ref": { "type": ["string", "null"] },
+        "instrument": { "type": ["string", "null"] },
+        "cal_date": { "type": ["string", "null"] }
+      }
+    },
+    "conditions": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["geometry", "temperature_K", "wavelength_resolution_nm"],
+      "properties": {
+        "geometry": {
+          "type": "object",
+          "additionalProperties": false,
+          "properties": {
+            "distance_mm": { "type": ["number", "null"] },
+            "angle_deg": { "type": ["number", "null"] },
+            "area_mm2": { "type": ["number", "null"] },
+            "solid_angle_sr": { "type": ["number", "null"] }
+          }
+        },
+        "temperature_K": { "type": ["number", "null"] },
+        "wavelength_resolution_nm": { "type": ["number", "null"] }
+      }
+    },
+    "uncertainty": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["kind", "value", "coverage"],
+      "properties": {
+        "kind": { "type": "string", "enum": ["relative", "absolute"] },
+        "value": { "type": ["number", "null"] },
+        "coverage": { "type": ["number", "null"] }
+      }
+    },
+    "approximation": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "failure_boundary"],
+          "properties": {
+            "method": { "type": "string", "minLength": 1 },
+            "failure_boundary": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": {
+        "properties": {
+          "source": {
+            "properties": { "reality_level": { "const": "B" } },
+            "required": ["reality_level"]
+          }
+        },
+        "required": ["source"]
+      },
+      "then": {
+        "required": ["approximation"],
+        "properties": {
+          "approximation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["method", "failure_boundary"],
+            "properties": {
+              "method": { "type": "string", "minLength": 1 },
+              "failure_boundary": { "type": "string", "minLength": 1 }
+            }
+          },
+          "kind": { "enum": ["relative_spd", "filter_transmittance", "sensor_qe"] },
+          "values": {
+            "properties": {
+              "unit": { "enum": ["relative"] }
+            }
+          },
+          "uncertainty": {
+            "properties": { "kind": { "const": "relative" } }
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "range_pair": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" }
+    }
+  }
+}

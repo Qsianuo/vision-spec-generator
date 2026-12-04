@@ -1,0 +1,197 @@
+{
+  "schema_version": "0.7.0-s1",
+  "light_models": [
+    {
+      "model_id": "UNVERIFIED::RS",
+      "type_id": "RS",
+      "vendor": null, "model_name": null, "revision": null, "datasheet_ref": null,
+      "reality_level": "C",
+      "geometry": null,
+      "emitting_surface": { "normal": [0, -1, 0] },
+      "optical": {
+        "photometry": { "kind": "directional", "half_angle_deg": null, "table": null },
+        "polarization": { "enabled": false, "extinction_ratio": null }
+      },
+      "radiometry": { "flux_lm": null, "radiance": null, "illuminance_lux": null, "calibration": null },
+      "spectral": { "curve_refs": [] },
+      "evidence": {
+        "refs": [],
+        "unverified": ["vendor", "model_name", "revision", "datasheet_ref", "geometry",
+          "radiometry.flux_lm", "radiometry.radiance", "radiometry.illuminance_lux",
+          "optical.photometry.table", "optical.polarization.extinction_ratio"]
+      },
+      "field_status": { "vendor": "C", "model_name": "C", "geometry": "C",
+        "radiometry.flux_lm": "C", "radiometry.radiance": "C",
+        "radiometry.illuminance_lux": "C", "spectral.curve_refs": "C" },
+      "warnings": ["结构示意 · 非真实产品型号"]
+    },
+    {
+      "model_id": "UNVERIFIED::2BS",
+      "type_id": "2BS",
+      "vendor": null, "model_name": null, "revision": null, "datasheet_ref": null,
+      "reality_level": "C",
+      "geometry": null,
+      "emitting_surface": { "normal": [0, -1, 0] },
+      "optical": {
+        "photometry": { "kind": "directional", "half_angle_deg": null, "table": null },
+        "polarization": { "enabled": false, "extinction_ratio": null }
+      },
+      "radiometry": { "flux_lm": null, "radiance": null, "illuminance_lux": null, "calibration": null },
+      "spectral": { "curve_refs": [] },
+      "evidence": {
+        "refs": [],
+        "unverified": ["vendor", "model_name", "revision", "datasheet_ref", "geometry",
+          "radiometry.flux_lm", "radiometry.radiance", "radiometry.illuminance_lux",
+          "optical.photometry.table", "optical.polarization.extinction_ratio"]
+      },
+      "field_status": { "vendor": "C", "model_name": "C", "geometry": "C",
+        "radiometry.flux_lm": "C", "radiometry.radiance": "C",
+        "radiometry.illuminance_lux": "C", "spectral.curve_refs": "C" },
+      "warnings": ["结构示意 · 非真实产品型号"]
+    },
+    {
+      "model_id": "UNVERIFIED::HFS",
+      "type_id": "HFS",
+      "vendor": null, "model_name": null, "revision": null, "datasheet_ref": null,
+      "reality_level": "C",
+      "geometry": null,
+      "emitting_surface": { "normal": [0, 1, 0] },
+      "optical": {
+        "photometry": { "kind": "lambertian", "half_angle_deg": null, "table": null },
+        "polarization": { "enabled": false, "extinction_ratio": null }
+      },
+      "radiometry": { "flux_lm": null, "radiance": null, "illuminance_lux": null, "calibration": null },
+      "spectral": { "curve_refs": [] },
+      "evidence": {
+        "refs": [],
+        "unverified": ["vendor", "model_name", "revision", "datasheet_ref", "geometry",
+          "radiometry.flux_lm", "radiometry.radiance", "radiometry.illuminance_lux",
+          "optical.photometry.table", "optical.polarization.extinction_ratio"]
+      },
+      "field_status": { "vendor": "C", "model_name": "C", "geometry": "C",
+        "radiometry.flux_lm": "C", "radiometry.radiance": "C",
+        "radiometry.illuminance_lux": "C", "spectral.curve_refs": "C" },
+      "warnings": ["结构示意 · 非真实产品型号"]
+    },
+    {
+      "model_id": "UNVERIFIED::PHFS",
+      "type_id": "PHFS",
+      "vendor": null, "model_name": null, "revision": null, "datasheet_ref": null,
+      "reality_level": "C",
+      "geometry": null,
+      "emitting_surface": { "normal": [0, 1, 0] },
+      "optical": {
+        "photometry": { "kind": "lambertian", "half_angle_deg": null, "table": null },
+        "polarization": { "enabled": false, "extinction_ratio": null }
+      },
+      "radiometry": { "flux_lm": null, "radiance": null, "illuminance_lux": null, "calibration": null },
+      "spectral": { "curve_refs": [] },
+      "evidence": {
+        "refs": [],
+        "unverified": ["vendor", "model_name", "revision", "datasheet_ref", "geometry",
+          "radiometry.flux_lm", "radiometry.radiance", "radiometry.illuminance_lux",
+          "optical.photometry.table", "optical.polarization.extinction_ratio"]
+      },
+      "field_status": { "vendor": "C", "model_name": "C", "geometry": "C",
+        "radiometry.flux_lm": "C", "radiometry.radiance": "C",
+        "radiometry.illuminance_lux": "C", "spectral.curve_refs": "C" },
+      "warnings": ["结构示意 · 非真实产品型号"]
+    },
+    {
+      "model_id": "UNVERIFIED::CO",
+      "type_id": "CO",
+      "vendor": null, "model_name": null, "revision": null, "datasheet_ref": null,
+      "reality_level": "C",
+      "geometry": null,
+      "emitting_surface": { "normal": [0, -1, 0] },
+      "optical": {
+        "photometry": { "kind": "directional", "half_angle_deg": null, "table": null },
+        "polarization": { "enabled": false, "extinction_ratio": null }
+      },
+      "radiometry": { "flux_lm": null, "radiance": null, "illuminance_lux": null, "calibration": null },
+      "spectral": { "curve_refs": [] },
+      "evidence": {
+        "refs": [],
+        "unverified": ["vendor", "model_name", "revision", "datasheet_ref", "geometry",
+          "radiometry.flux_lm", "radiometry.radiance", "radiometry.illuminance_lux",
+          "optical.photometry.table", "optical.polarization.extinction_ratio"]
+      },
+      "field_status": { "vendor": "C", "model_name": "C", "geometry": "C",
+        "radiometry.flux_lm": "C", "radiometry.radiance": "C",
+        "radiometry.illuminance_lux": "C", "spectral.curve_refs": "C" },
+      "warnings": ["结构示意 · 非真实产品型号"]
+    },
+    {
+      "model_id": "UNVERIFIED::DS",
+      "type_id": "DS",
+      "vendor": null, "model_name": null, "revision": null, "datasheet_ref": null,
+      "reality_level": "C",
+      "geometry": null,
+      "emitting_surface": { "normal": [0, -1, 0] },
+      "optical": {
+        "photometry": { "kind": "lambertian", "half_angle_deg": null, "table": null },
+        "polarization": { "enabled": false, "extinction_ratio": null }
+      },
+      "radiometry": { "flux_lm": null, "radiance": null, "illuminance_lux": null, "calibration": null },
+      "spectral": { "curve_refs": [] },
+      "evidence": {
+        "refs": [],
+        "unverified": ["vendor", "model_name", "revision", "datasheet_ref", "geometry",
+          "radiometry.flux_lm", "radiometry.radiance", "radiometry.illuminance_lux",
+          "optical.photometry.table", "optical.polarization.extinction_ratio"]
+      },
+      "field_status": { "vendor": "C", "model_name": "C", "geometry": "C",
+        "radiometry.flux_lm": "C", "radiometry.radiance": "C",
+        "radiometry.illuminance_lux": "C", "spectral.curve_refs": "C" },
+      "warnings": ["结构示意 · 非真实产品型号"]
+    },
+    {
+      "model_id": "UNVERIFIED::LPG",
+      "type_id": "LPG",
+      "vendor": null, "model_name": null, "revision": null, "datasheet_ref": null,
+      "reality_level": "C",
+      "geometry": null,
+      "emitting_surface": { "normal": [0, -1, 0] },
+      "optical": {
+        "photometry": { "kind": "directional", "half_angle_deg": null, "table": null },
+        "polarization": { "enabled": false, "extinction_ratio": null }
+      },
+      "radiometry": { "flux_lm": null, "radiance": null, "illuminance_lux": null, "calibration": null },
+      "spectral": { "curve_refs": [] },
+      "evidence": {
+        "refs": [],
+        "unverified": ["vendor", "model_name", "revision", "datasheet_ref", "geometry",
+          "radiometry.flux_lm", "radiometry.radiance", "radiometry.illuminance_lux",
+          "optical.photometry.table", "optical.polarization.extinction_ratio"]
+      },
+      "field_status": { "vendor": "C", "model_name": "C", "geometry": "C",
+        "radiometry.flux_lm": "C", "radiometry.radiance": "C",
+        "radiometry.illuminance_lux": "C", "spectral.curve_refs": "C" },
+      "warnings": ["结构示意 · 非真实产品型号"]
+    },
+    {
+      "model_id": "UNVERIFIED::TUG",
+      "type_id": "TUG",
+      "vendor": null, "model_name": null, "revision": null, "datasheet_ref": null,
+      "reality_level": "C",
+      "geometry": null,
+      "emitting_surface": { "normal": [0, -1, 0] },
+      "optical": {
+        "photometry": { "kind": "lambertian", "half_angle_deg": null, "table": null },
+        "polarization": { "enabled": false, "extinction_ratio": null }
+      },
+      "radiometry": { "flux_lm": null, "radiance": null, "illuminance_lux": null, "calibration": null },
+      "spectral": { "curve_refs": [] },
+      "evidence": {
+        "refs": [],
+        "unverified": ["vendor", "model_name", "revision", "datasheet_ref", "geometry",
+          "radiometry.flux_lm", "radiometry.radiance", "radiometry.illuminance_lux",
+          "optical.photometry.table", "optical.polarization.extinction_ratio"]
+      },
+      "field_status": { "vendor": "C", "model_name": "C", "geometry": "C",
+        "radiometry.flux_lm": "C", "radiometry.radiance": "C",
+        "radiometry.illuminance_lux": "C", "spectral.curve_refs": "C" },
+      "warnings": ["结构示意 · 非真实产品型号"]
+    }
+  ]
+}

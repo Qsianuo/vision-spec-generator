@@ -1,0 +1,44 @@
+name: registry-gates
+
+# PR #4 与后续产品层分支共用的最小门禁。
+# 无第三方 Python 依赖、无 Node/npm 构建；单 job 双版本矩阵。
+on:
+  pull_request:
+  push:
+    branches: [main]
+
+permissions:
+  contents: read
+
+jobs:
+  gates:
+    runs-on: ubuntu-latest
+    strategy:
+      fail-fast: false
+      matrix:
+        python-version: ["3.10", "3.13"]
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python ${{ matrix.python-version }}
+        uses: actions/setup-python@v5
+        with:
+          python-version: ${{ matrix.python-version }}
+
+      # 1) 单元测试：零依赖、亚秒级，放最前做快速失败
+      - name: Unit tests
+        run: python -m unittest discover -s tests -v
+
+      # 2) Light Registry 门禁：Schema / 一致性 / 派生模块同步 / 迁移对照
+      - name: Registry gate
+        run: python scripts/gen_registry.py --check
+
+      # 3) 产品层门禁：仅当分支含 catalog 数据时执行（PR #4 无此文件 → skipped）
+      - name: Catalog gate
+        if: ${{ hashFiles('registry/data/products.json') != '' }}
+        run: python scripts/gen_registry.py --check-catalog
+
+      # 4) 文档产物同步：web/lab.html 为真源，docs/ 必须等于生成结果
+      - name: Docs sync gate
+        run: python scripts/build_docs.py --check

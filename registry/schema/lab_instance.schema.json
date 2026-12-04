@@ -1,0 +1,91 @@
+{
+  "$schema": "https://json-schema.org/draft/2020-12/schema",
+  "$id": "registry/schema/lab_instance.schema.json",
+  "title": "LabInstance",
+  "description": "静态安装配置：允许范围 / 基准位姿 / 默认值；不含运行时 h/tilt/azim/enabled/power",
+  "type": "object",
+  "additionalProperties": false,
+  "required": [
+    "instance_id", "model_id", "mount_type", "mount_point", "baseline_orientation",
+    "allowed_h_range_mm", "allowed_tilt_range_deg", "allowed_azimuth_range_deg",
+    "default_h_mm", "default_tilt_deg", "default_azimuth_deg", "enabled_default", "reality_level"
+  ],
+  "properties": {
+    "instance_id": { "type": "string", "pattern": "^[A-Za-z0-9:_/.-]+$", "minLength": 1 },
+    "model_id": { "type": "string", "minLength": 1 },
+    "mount_type": { "type": "string", "enum": ["table_backlight", "top_bracket", "side_clamp", "coax_front", "dome_skirt"] },
+    "mount_point": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["unit_kind", "x_u", "y_u", "z_u", "note"],
+      "properties": {
+        "unit_kind": { "const": "illustrative" },
+        "x_u": { "type": "number" },
+        "y_u": { "type": "number" },
+        "z_u": { "type": "number" },
+        "note": { "type": "string" }
+      }
+    },
+    "baseline_orientation": {
+      "type": "object",
+      "additionalProperties": false,
+      "required": ["yaw_base_deg", "pitch_base_deg"],
+      "properties": {
+        "yaw_base_deg": { "type": "number" },
+        "pitch_base_deg": { "type": "number", "minimum": 0, "maximum": 90 }
+      }
+    },
+    "allowed_h_range_mm": { "$ref": "#/definitions/range_pair" },
+    "allowed_tilt_range_deg": { "$ref": "#/definitions/range_pair" },
+    "allowed_azimuth_range_deg": { "$ref": "#/definitions/range_pair" },
+    "default_h_mm": { "type": "number" },
+    "default_tilt_deg": { "type": "number", "minimum": 0, "maximum": 90 },
+    "default_azimuth_deg": { "type": "number" },
+    "power_channel": { "type": ["integer", "null"], "minimum": 0 },
+    "enabled_default": { "type": "boolean" },
+    "reality_level": { "type": "string", "enum": ["A", "B", "C"] },
+    "pending_review": { "type": "array", "items": { "type": "string" } },
+    "note": { "type": "string" },
+    "approximation": {
+      "anyOf": [
+        { "type": "null" },
+        {
+          "type": "object",
+          "additionalProperties": false,
+          "required": ["method", "failure_boundary"],
+          "properties": {
+            "method": { "type": "string", "minLength": 1 },
+            "failure_boundary": { "type": "string", "minLength": 1 }
+          }
+        }
+      ]
+    }
+  },
+  "allOf": [
+    {
+      "if": { "properties": { "reality_level": { "const": "B" } }, "required": ["reality_level"] },
+      "then": {
+        "required": ["approximation"],
+        "properties": {
+          "approximation": {
+            "type": "object",
+            "additionalProperties": false,
+            "required": ["method", "failure_boundary"],
+            "properties": {
+              "method": { "type": "string", "minLength": 1 },
+              "failure_boundary": { "type": "string", "minLength": 1 }
+            }
+          }
+        }
+      }
+    }
+  ],
+  "definitions": {
+    "range_pair": {
+      "type": "array",
+      "minItems": 2,
+      "maxItems": 2,
+      "items": { "type": "number" }
+    }
+  }
+}
