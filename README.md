@@ -342,8 +342,9 @@ python demo_server.py 8848                # 服务直接托管 dist
 - 拖动旋转、滚轮缩放、双击复位、空格全部拆解
 - 深链：`?preset=line`、`#vm`、`#cam`、`#explode`
 
-技术上是零外部依赖的：`web/vendor/three.min.js` 取自本机已有的打包版本（含 `RoundedBoxGeometry`、
-`EffectComposer`、`UnrealBloomPass`），通过 `/vendor/` 路由静态提供，不走 CDN。
+基础 3D 页面不依赖 CDN：`web/vendor/three.min.js` 取自本机已有的打包版本（含 `RoundedBoxGeometry`、
+`EffectComposer`、`UnrealBloomPass`），通过 `/vendor/` 路由静态提供。手势模式额外携带本地 MediaPipe
+资源（见下文），同样不走 CDN。
 
 节点命名与导出物的对应关系仅作**命名对照**，不声称可在平台之间直接互转工程文件。
 
@@ -401,6 +402,32 @@ WD 只决定相机观测机位，光源安装高度由光源形态独立给定�
 
 和参考的 OPT-RIA 光路模拟器相比，这里借的是交互形态（左控制 / 中 3D / 实时反馈），
 但光源库来自项目自己的 7 种形态，且**不做定量照度仿真**——页面底部这句边界说明不能删。
+
+### 场景导览与手势交互（本次新增）
+
+- `/lab` 底部新增场景导览条：8 个业务机位（全局机台 / 相机 / 镜头 / 光源 / 光斑特写 / 工件 / 机台结构 / 复位），
+  数字键 `1-8` 与按钮等效；`R` 切换自动环绕；拖拽、滚轮或双击会自动打断导览。
+- `/exploded` 顶部新增「手势模式」：本地 MediaPipe HandLandmarker + 摄像头，21 点骨架小窗；
+  双手移动旋转、双手间距缩放、张开拆解、握拳聚合；关闭后完全恢复鼠标操作。
+- 手势资源在 `web/vendor/mediapipe/`（约 24MB），通过 `/mediapipe/` 路由本地提供，不依赖 CDN；
+  摄像头画面只在本机处理，不上传。首次开启需要浏览器摄像头授权。
+- 运行环境：`http://127.0.0.1` 或 HTTPS；支持 WebAssembly 与 `getUserMedia` 的 Chrome / Edge 等浏览器。
+
+### 产品图片导入与真实阴影（本次新增）
+
+- `/lab` 侧栏「06 / 产品样张」：支持透明 PNG、白底/纯色底 JPG。浏览器端先做 alpha 或背景色分离，
+  再提取最大连通域外轮廓并简化为三维挤压体；产品自动居中、底部贴合台面或背光发光面，位于相机与光源机架下方。
+- 轮廓提取失败时自动退化为矩形贴图盒体，并显示提示，不阻塞实验室；产品图不上传服务器。
+- 「07 / 阴影」按光型（RS / 2BS / HFS / PHFS / CO / DS / LPG / TUG）配置本影与半影：
+  主光投影形成本影，光源发光面多采样点投影叠加形成半影；`PCFSoftShadowMap` 为工程近似，
+  `PHFS/COPS` 半影最窄，`RS/2BS` 较宽，`DS` 圆顶光使用补光填满阴影。参数依据
+  《CST光源选型知识库》§4.7 与《瑞科智能_打光选型总结》§5.2/§8.3/§9，可在侧栏继续调节本影强度、半影倍率和阴影贴图。
+- 静态版 `docs/lab.html` 同样支持图片产品导入与阴影参数，交互脚本由 `scripts/build_docs.py` 同步到 `docs/js/`；
+  PDF 自动提取轮廓需要本地 `demo_server` 的 `/api/product-pdf` 接口。
+- PDF 3D 导入为可选能力：本机需具备 `pymupdf`、`opencv-python`、`numpy`（`pip install pymupdf opencv-python numpy`）；
+  服务端渲染 PDF 页面、自动检测候选产品线稿轮廓，前端生成白色 3D 实体，多视图图纸可在候选缩略图中切换。
+- 机械装配、接线速查与视觉软件三份资料分别用于光源控制/支架安装、D11 光源输出与曝光/WD 边界；
+  本页只做工程近似仿真，不替代现场照度计与打样验证。
 
 ## 12. 线阵支持
 

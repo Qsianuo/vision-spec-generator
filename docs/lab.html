@@ -115,6 +115,37 @@ input[type=range]::-moz-range-thumb{width:13px; height:13px; border-radius:50%; 
 }
 .btn-reset:hover{border-color:var(--line2); color:var(--ink1); background:var(--surface2)}
 
+.control input[type=number]{
+  width:100%; padding:6px 8px; border:1px solid var(--line2); border-radius:7px;
+  color:var(--ink1); background:var(--surface2); font-size:11px;
+}
+.product-drop{
+  display:flex; flex-direction:column; gap:4px; align-items:center; justify-content:center;
+  padding:14px 10px; border:1px dashed #ffffff24; border-radius:9px;
+  background:rgba(255,255,255,.015); color:var(--ink3); font-size:11px; text-align:center;
+  cursor:pointer; transition:all 140ms var(--ease-snappy);
+}
+.product-drop:hover,.product-drop.over{border-color:var(--accent); background:var(--accent-soft); color:var(--accent-hi)}
+.product-drop b{color:var(--ink2); font-weight:500}
+.product-drop span{font-size:9.5px; color:var(--ink3)}
+.product-preview{display:none; margin-top:9px; border:1px solid var(--line); border-radius:8px; background:#0a0f10; overflow:hidden}
+.product-preview.show{display:block}
+.product-preview img{display:block; width:100%; max-height:132px; object-fit:contain; background:#0a0f10}
+.product-meta{font-size:10px; color:var(--ink3); line-height:1.7; font-family:var(--mono); padding:6px 8px; border-top:1px solid var(--line)}
+.product-meta b{color:var(--accent-hi); font-weight:500}
+.product-actions{display:flex; gap:6px; margin-top:8px}
+.product-actions .btn-reset{width:auto; flex:1; margin-top:0}
+.pdf-candidates{display:none; grid-template-columns:repeat(3,1fr); gap:6px; margin-top:8px}
+.pdf-candidates.show{display:grid}
+.pdf-cand{padding:4px; border:1px solid var(--line); border-radius:7px; background:var(--surface2); color:var(--ink3); font-size:9px; cursor:pointer}
+.pdf-cand img{display:block; width:100%; height:64px; object-fit:contain; background:#fff; border-radius:4px}
+.pdf-cand span{display:block; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis}
+.pdf-cand.on{border-color:var(--accent); color:var(--accent-hi); background:var(--accent-soft)}
+.shadow-readout{margin-top:8px; padding:8px 9px; border:1px solid var(--line); border-radius:8px; background:var(--surface2); font-size:10px; color:var(--ink3); line-height:1.7}
+.shadow-readout b{color:var(--accent-hi); font-weight:500}
+.shadow-quality{display:flex; gap:5px; margin-top:8px}
+.shadow-quality .chip{flex:1}
+
 .check-row{display:flex; align-items:center; gap:8px; font-size:11.5px; color:var(--ink2); padding:4px 0; cursor:pointer}
 .check-row input{accent-color:var(--accent); width:13px; height:13px}
 
@@ -160,6 +191,25 @@ input[type=range]::-moz-range-thumb{width:13px; height:13px; border-radius:50%; 
 }
 .nav-hint b{color:var(--accent-hi); font-weight:500}
 .nav-hint.gone{opacity:0; transform:translateX(-50%) translateY(6px)}
+
+/* ── 场景导览条 ─────────────────────────────────────────── */
+.tour-bar{
+  position:absolute; left:16px; bottom:52px; z-index:5;
+  display:flex; align-items:center; gap:5px; max-width:calc(100% - 384px);
+  overflow-x:auto; scrollbar-width:none; padding:2px 0;
+}
+.tour-bar::-webkit-scrollbar{display:none}
+.tour-btn{
+  flex:0 0 auto; display:inline-flex; align-items:center; gap:4px;
+  padding:5px 9px; border-radius:7px; font-size:10.5px; white-space:nowrap;
+  border:1px solid var(--line); background:rgba(10,14,15,.78); color:var(--ink3);
+  font-family:inherit; cursor:pointer; backdrop-filter:blur(8px);
+  transition:all 140ms var(--ease-snappy);
+}
+.tour-btn .num{font-family:var(--mono); font-size:9.5px; color:var(--ink3); opacity:.8}
+.tour-btn:hover{color:var(--ink1); border-color:var(--line2); background:rgba(22,27,29,.92)}
+.tour-btn.on{border-color:var(--accent); color:var(--accent-hi); background:var(--accent-soft); box-shadow:0 0 0 1px #2fd3c526}
+.tour-btn.on .num{color:var(--accent)}
 
 /* ── 右下角：相机观测小窗（海康 VM 风格） ───────────────── */
 .vm{
@@ -212,13 +262,14 @@ input[type=range]::-moz-range-thumb{width:13px; height:13px; border-radius:50%; 
 .vm-foot b{color:#9fc4ce; font-weight:600}
 .vm-foot .sep{margin-left:auto}
 
-@media(max-width:1080px){ .vm{width:286px} }
+@media(max-width:1080px){ .vm{width:286px} .tour-bar{max-width:calc(100% - 326px)} }
 @media(max-width:900px){
   body{overflow:auto}
   .app{height:auto}
   .workspace{grid-template-columns:1fr}
   .sidebar{border-right:none; border-bottom:1px solid var(--line)}
   .stage{height:66vh}
+  .tour-bar{max-width:calc(100% - 32px); bottom:48px}
 }
 </style>
 </head>
@@ -317,10 +368,79 @@ input[type=range]::-moz-range-thumb{width:13px; height:13px; border-radius:50%; 
           判断打光对不对，仍以小窗的明暗与阴影为准。
         </div>
       </section>
+
+      <section class="side-section">
+        <div class="overline">06 / 产品样张</div>
+        <h2>导入产品图片</h2>
+        <div class="product-drop" id="productDrop">
+          <b>拖入产品图 / PDF / 点击选择</b>
+          <span>PNG 透明底优先 · JPG 白底可用 · PDF 自动提取图纸轮廓</span>
+        </div>
+        <input id="productFile" type="file" accept=".png,.jpg,.jpeg,.webp,.bmp,.tif,.tiff,.pdf,application/pdf,image/*" hidden />
+        <div class="product-preview" id="productPreview">
+          <img id="productThumb" alt="产品预览" />
+          <div class="product-meta" id="productMeta">尚未导入产品</div>
+        </div>
+        <div class="pdf-candidates" id="pdfCandidates"></div>
+        <div class="control">
+          <div class="control-head"><label for="sProductView">视图类型</label></div>
+          <select id="sProductView" class="bench-select">
+            <option value="auto">自动识别</option>
+            <option value="top">俯视图（盖类平放）</option>
+            <option value="front">正面图（立式挤出）</option>
+          </select>
+        </div>
+        <div class="control">
+          <div class="control-head"><label for="sProductOrient">盖体朝向</label></div>
+          <select id="sProductOrient" class="bench-select">
+            <option value="capDown">盖口朝下（印面朝上）</option>
+            <option value="faceDown">印面朝下</option>
+            <option value="original">原始方向</option>
+          </select>
+        </div>
+        <div class="control">
+          <div class="control-head"><label for="sProductColor">颜色模式</label></div>
+          <select id="sProductColor" class="bench-select">
+            <option value="original">原图色保真</option>
+            <option value="lit">真实光照</option>
+          </select>
+        </div>
+        <div class="control">
+          <div class="control-head"><label for="sProductW">产品宽度（mm）</label><output id="oProductW">自动</output></div>
+          <input id="sProductW" type="number" min="1" max="500" step="1" placeholder="自动按 FOV 适配" />
+        </div>
+        <div class="control">
+          <div class="control-head"><label for="sProductT">产品厚度（mm）</label><output id="oProductT">自动</output></div>
+          <input id="sProductT" type="number" min="1" max="100" step="1" placeholder="自动" />
+        </div>
+        <div class="product-actions"><button class="btn-reset" id="btnProductReset">恢复内置样件</button></div>
+        <div class="note">图片在浏览器本机处理；PDF 会发送到本地服务解析图纸轮廓。轮廓失败会自动退化，不阻塞实验室。</div>
+      </section>
+
+      <section class="side-section">
+        <div class="overline">07 / 阴影</div>
+        <h2>本影与半影</h2>
+        <label class="check-row"><input id="shadowOn" type="checkbox" checked />启用真实阴影</label>
+        <div class="control">
+          <div class="control-head"><label for="sShadowStrength">本影强度</label><output id="oShadowStrength">82 %</output></div>
+          <input id="sShadowStrength" type="range" min="0" max="100" step="1" value="82" />
+        </div>
+        <div class="control">
+          <div class="control-head"><label for="sPenumbra">半影倍率</label><output id="oPenumbra">100 %</output></div>
+          <input id="sPenumbra" type="range" min="0" max="200" step="5" value="100" />
+        </div>
+        <div class="shadow-quality" id="shadowQuality">
+          <button class="chip on" data-q="1024">1024</button>
+          <button class="chip" data-q="2048">2048</button>
+        </div>
+        <div class="shadow-readout" id="shadowReadout">本影 — · 半影 —</div>
+        <div class="note">依据 CST §4.7 与瑞科打光选型总结 §5.2/§8.3：PCFSoft 工程近似；PHFS/COPS 半影最窄，RS/2BS 较宽，DS 圆顶光用补光填满阴影。</div>
+      </section>
     </aside>
 
     <main class="stage" id="stage">
       <canvas id="scene"></canvas>
+      <div class="tour-bar" id="tourBar" aria-label="场景导览"></div>
       <div class="nav-hint" id="navHint"><b>拖拽</b>环视 360° · 滚轮缩放 · 双击复位</div>
       <div class="hud">
         <span class="token" id="tkLight">RS 环形光</span>
@@ -328,6 +448,7 @@ input[type=range]::-moz-range-thumb{width:13px; height:13px; border-radius:50%; 
         <span class="token hi" id="tkTilt">光 78°</span>
         <span class="token" id="tkMount">H 80 · 0°</span>
         <span class="token" id="tkCover">覆盖 —</span>
+        <span class="token dim" id="tkShadow">阴影 —</span>
       </div>
 
       <div class="vm" id="vm">
@@ -363,6 +484,9 @@ input[type=range]::-moz-range-thumb{width:13px; height:13px; border-radius:50%; 
 <script src="vendor/three.min.js"></script>
 <script src="lab-data.js"></script>
 <script src="bench-data.js"></script>
+<script src="js/scene-tour.js"></script>
+<script src="js/product-import.js"></script>
+<script src="js/shadow-profile.js"></script>
 <script>
 const T = THREE;
 const $ = (id) => document.getElementById(id);
@@ -382,6 +506,7 @@ const S = {
   h: 80, tilt: 78, azim: 0,
   exposure: 1.0, lockView: false, view: 'rig',
   beam: true, fovBox: true, hardware: true,
+  shadowOn: true, shadowStrength: 0.82, penumbraScale: 1.0, shadowQuality: 1024,
 };
 
 const DEF = {
@@ -395,6 +520,8 @@ const DEF = {
   TUG:  { h: 30,  tilt: 90, tiltable: false, range: [16, 70] },
 };
 let LIGHTS = [];
+let currentShadowMetrics = null;
+let productState = { meta: null, group: null, file: null, objectUrl: '', pdfFile: null, pdfCandidates: null };
 
 /* ── 渲染器 ───────────────────────────────────────────────── */
 const canvas = $('scene');
@@ -402,7 +529,7 @@ const stage = $('stage');
 const renderer = new T.WebGLRenderer({ canvas, antialias: true, powerPreference: 'high-performance' });
 renderer.setPixelRatio(Math.min(devicePixelRatio, 2));
 renderer.shadowMap.enabled = true;
-renderer.shadowMap.type = T.PCFShadowMap;
+renderer.shadowMap.type = T.PCFSoftShadowMap || T.PCFShadowMap;
 renderer.toneMapping = T.ACESFilmicToneMapping;
 renderer.toneMappingExposure = 1.05;
 renderer.setClearColor(0x05080a, 1);
@@ -530,6 +657,13 @@ const partGroup = new T.Group();       // 只装工件，背光照明时整体�
   }
 }
 scene.add(sample);
+
+/* 内置样件与导入产品分开：导入产品时只隐藏 sampleProduct，不动台面/支架 */
+const sampleProduct = new T.Group();
+while (partGroup.children.length) sampleProduct.add(partGroup.children[0]);
+partGroup.add(sampleProduct);
+const importedProduct = new T.Group();
+partGroup.add(importedProduct);
 
 const fovFrame = new T.Group();
 {
@@ -1355,6 +1489,7 @@ function buildLightModel(geo) {
   lightGroup.add(g);
   lightGroup.userData.model = g;
   buildVolumeObjects();
+  applyShadowProfile();
 }
 
 function buildVolumeObjects() {
@@ -1386,6 +1521,7 @@ function applyMount() {
   fovFrame.position.y = onTable ? 0.43 : 0;
   buildBracket();
   updatePower();
+  applyShadowProfile();
   refreshGeometry();
   updateHud();
 }
@@ -1470,6 +1606,81 @@ function updatePower() {
     v.mat.uniforms.uColor.value.copy(useCol);
     v.mat.uniforms.uAlpha.value = S.on ? v.alpha0 * (0.25 + 0.75 * Math.pow(S.bright / 100, 1.2)) : 0;
   }
+}
+
+/* ── 本影 / 半影：按光型套用 shadow-profile ───────────────── */
+function applyShadowProfile() {
+  if (!window.ShadowProfile) return;
+  const m = ShadowProfile.computeMetrics({
+    series: S.series,
+    lightDim: lightDim,
+    fovW: S.fovW,
+    fovH: S.fovH,
+    h: S.h,
+    productWidthMm: productState.meta && productState.meta.widthMm,
+    productHeightMm: productState.meta && productState.meta.heightMm,
+  });
+  currentShadowMetrics = m;
+  const quality = S.shadowQuality || m.shadowMapSize;
+  const cast = !!(S.shadowOn && m.castShadow);
+  if (renderer.shadowMap.type !== (T.PCFSoftShadowMap || T.PCFShadowMap)) {
+    renderer.shadowMap.type = T.PCFSoftShadowMap || T.PCFShadowMap;
+    renderer.shadowMap.needsUpdate = true;
+  }
+
+  const picks = [];
+  if (m.samples >= spots.length) {
+    spots.forEach((_s, i) => picks.push(i));
+  } else if (m.samples > 0) {
+    for (let i = 0; i < m.samples; i++) {
+      picks.push(Math.round(i * (spots.length - 1) / Math.max(1, m.samples - 1)));
+    }
+  }
+  spots.forEach((s, i) => {
+    const sp = s.light;
+    const on = cast && picks.indexOf(i) !== -1;
+    sp.castShadow = on;
+    if (on) {
+      sp.shadow.mapSize.set(quality, quality);
+      sp.shadow.radius = clamp(m.shadowRadius * S.penumbraScale, 0.15, 20);
+      sp.shadow.bias = -0.0004;
+      sp.shadow.normalBias = 0.035;
+      if (sp.shadow.map) { sp.shadow.map.dispose(); sp.shadow.map = null; }
+    }
+  });
+
+  if (dirLight) {
+    const on = cast && lightGeo && (lightGeo.shape === 'panel' || lightGeo.shape === 'coax');
+    dirLight.castShadow = !!on;
+    if (on) {
+      dirLight.shadow.mapSize.set(quality, quality);
+      dirLight.shadow.radius = clamp(m.shadowRadius * S.penumbraScale, 0.15, 20);
+      dirLight.shadow.bias = -0.0002;
+      dirLight.shadow.normalBias = 0.03;
+      if (dirLight.shadow.map) { dirLight.shadow.map.dispose(); dirLight.shadow.map = null; }
+    }
+  }
+
+  // 补光控制本影黑度：shadowStrength 越高，本影越深；但保留最低补光避免纯黑
+  const fillScale = clamp(0.25 + (1 - S.shadowStrength) * 1.3, 0.15, 1.5);
+  rimFill.intensity = 0.30 * fillScale;
+  rimFill2.intensity = 0.16 * fillScale;
+  updateShadowHud();
+}
+
+function updateShadowHud() {
+  const m = currentShadowMetrics;
+  if (!m) {
+    $('tkShadow').textContent = '阴影 —';
+    $('shadowReadout').textContent = '本影 — · 半影 —';
+    return;
+  }
+  $('tkShadow').textContent = '阴影 本影 ' + m.umbraWidthMm.toFixed(1) + ' · 半影 ' + m.penumbraMm.toFixed(1) + ' mm';
+  $('tkShadow').className = 'token ' + (S.shadowOn && m.castShadow ? 'hi' : 'dim');
+  $('shadowReadout').innerHTML =
+    '<b>' + m.label + '</b> · 光源 ' + m.sourceDiameterMm.toFixed(0) + ' mm<br>' +
+    '本影 <b>' + m.umbraWidthMm.toFixed(1) + ' mm</b> · 半影 <b>' + m.penumbraMm.toFixed(1) + ' mm</b><br>' +
+    'shadow.radius ' + m.shadowRadius.toFixed(2) + ' · map ' + (S.shadowQuality || m.shadowMapSize);
 }
 
 /* ── 照度分析 ─────────────────────────────────────────────── */
@@ -1573,6 +1784,7 @@ function updateHud() {
   $('vmUni').textContent = on && metrics.uni ? metrics.uni.toFixed(2) : '—';
   $('vmWd').textContent = Math.round(S.wd);
   $('vmFov').textContent = (2 * Math.atan((S.fovW / 2) / S.wd) * 180 / Math.PI).toFixed(1) + '°';
+  updateShadowHud();
   syncVMHead();
 }
 
@@ -1632,6 +1844,7 @@ function applyCam() {
   updateViewTag();
 }
 function resetView() {
+  if (window.__labTour) window.__labTour.cancel();
   CAM.az = CAM.azBase; CAM.el = CAM.baseEl; CAM.zoom = 1;
   applyCam();
 }
@@ -1768,6 +1981,7 @@ $('backBtn').addEventListener('click', (e) => {
 });
 canvas.addEventListener('wheel', (e) => {
   e.preventDefault();
+  if (window.__labTour) window.__labTour.cancel();
   // 下限 0.8：再往里推相机会钻进罩体内部，看到的是壳体内壁而不是设备
   CAM.zoom = clamp(CAM.zoom * Math.exp(e.deltaY * 0.0009), 0.8, 3.0);
   applyCam();
@@ -1779,6 +1993,7 @@ const hideHint = () => $('navHint').classList.add('gone');
 
 canvas.addEventListener('pointerdown', (e) => {
   if (S.lockView) return;
+  if (window.__labTour) window.__labTour.cancel();
   spinning = true; lastX = e.clientX; lastY = e.clientY;
   canvas.setPointerCapture(e.pointerId);
   canvas.classList.add('spinning');
@@ -1806,7 +2021,10 @@ $('lockView').addEventListener('change', (e) => {
 $('btnView').addEventListener('click', resetView);
 $('viewSeg').addEventListener('click', (e) => {
   const b = e.target.closest('button');
-  if (b && b.dataset.view !== S.view) setView(b.dataset.view);
+  if (b && b.dataset.view !== S.view) {
+    if (window.__labTour) window.__labTour.cancel();
+    setView(b.dataset.view);
+  }
 });
 canvas.classList.add('orbitable');
 setTimeout(hideHint, 9000);
@@ -1877,6 +2095,260 @@ async function boot() {
   syncVMHead();
   frame();
 }
+
+/* ── 场景导览：业务机位 ───────────────────────────────────── */
+const TOUR_PRESETS = [
+  { id:'overview', label:'全局机台', view:'rig', target: () => ({ az: CAM.azBase, el: CAM.baseEl, zoom: 1, look: CAM.look.clone() }) },
+  { id:'camera', label:'相机', view:'rig', target: () => ({ az: -0.55, el: 0.34, zoom: 0.48, look: new T.Vector3(0, lensFront + 2.6, 0) }) },
+  { id:'lens', label:'镜头', view:'rig', target: () => ({ az: -0.95, el: 0.22, zoom: 0.30, look: new T.Vector3(0, lensFront + 1.0, 0) }) },
+  { id:'light', label:'光源', view:'rig', target: () => ({ az: 0.95, el: 0.28, zoom: 0.42, look: new T.Vector3(0, lightGroup.position.y + ((lightDim && lightDim.top) || 1), 0) }) },
+  { id:'spot', label:'光斑特写', view:'macro', target: () => ({ az: 0, el: 0.95, zoom: 0.55, look: new T.Vector3(0, 0.4, 0) }) },
+  { id:'workpiece', label:'工件', view:'macro', target: () => ({ az: 0.85, el: 0.35, zoom: 0.45, look: new T.Vector3(0, 0.35, 0) }) },
+  { id:'bench', label:'机台结构', view:'rig', target: () => ({ az: -1.0, el: 0.16, zoom: 0.85, look: new T.Vector3(0, 4.0, 0) }) },
+  { id:'reset', label:'复位', view: null, target: () => ({ az: CAM.azBase, el: CAM.baseEl, zoom: 1, look: CAM.look.clone() }) },
+];
+const labTour = SceneTour.create({
+  bar: $('tourBar'),
+  presets: TOUR_PRESETS,
+  getCam: () => CAM,
+  applyCam,
+  setView,
+  getView: () => S.view,
+});
+window.__labTour = labTour;
+
+/* ── 产品图片导入 ─────────────────────────────────────────── */
+function updateProductMeta(meta) {
+  if (!meta) {
+    $('productMeta').textContent = '尚未导入产品';
+    $('productPreview').classList.remove('show');
+    return;
+  }
+  const mode = meta.viewMode === 'top'
+    ? '俯视盖体'
+    : meta.viewMode === 'drawing' ? 'PDF 图纸' : '正面轮廓';
+  const rows = [
+    (meta.fallback ? '矩形兜底' : mode + ' · ' + meta.contourPoints + ' 点'),
+    '显示 ' + meta.widthMm.toFixed(1) + ' × ' + meta.heightMm.toFixed(1) + ' mm · 厚度 ' + meta.thicknessMm.toFixed(1) + ' mm'
+  ];
+  if (meta.warnings && meta.warnings.length) rows.push('提示：' + meta.warnings.join('；'));
+  $('productMeta').innerHTML = rows.join('<br>');
+  $('productPreview').classList.add('show');
+}
+
+function clearPdfCandidates() {
+  const box = $('pdfCandidates');
+  box.innerHTML = '';
+  box.classList.remove('show');
+  productState.pdfCandidates = null;
+}
+
+function fileToBase64(file) {
+  return new Promise((resolve, reject) => {
+    const reader = new FileReader();
+    reader.onload = () => {
+      const result = String(reader.result || '');
+      resolve(result.indexOf(',') >= 0 ? result.split(',', 2)[1] : result);
+    };
+    reader.onerror = () => reject(new Error('文件读取失败'));
+    reader.readAsDataURL(file);
+  });
+}
+
+function applyPdfCandidate(candidate) {
+  try {
+    const out = ProductImport.buildFromContour(candidate.contour, {
+      THREE: T,
+      fovW: S.fovW,
+      fovH: S.fovH,
+      widthMm: parseFloat($('sProductW').value) || 0,
+      thicknessMm: parseFloat($('sProductT').value) || 0,
+      source: 'pdf',
+      viewMode: 'drawing',
+      warnings: ['PDF 第 ' + (candidate.page + 1) + ' 页候选视图']
+    });
+    clearGroup(importedProduct);
+    importedProduct.add(out.group);
+    sampleProduct.visible = false;
+    productState.meta = out.meta;
+    productState.group = out.group;
+    $('productThumb').src = candidate.preview;
+    updateProductMeta(out.meta);
+    $('oProductW').textContent = $('sProductW').value ? $('sProductW').value + ' mm' : '自动';
+    $('oProductT').textContent = $('sProductT').value ? $('sProductT').value + ' mm' : '自动';
+    window.__labProduct = { meta: out.meta, group: out.group, source: 'pdf', candidate: candidate };
+    applyShadowProfile();
+  } catch (err) {
+    $('productMeta').textContent = 'PDF 轮廓建模失败：' + String(err.message || err).slice(0, 80);
+  }
+}
+
+async function importPdf(file) {
+  $('productMeta').textContent = '正在解析 PDF 图纸…';
+  try {
+    const b64 = await fileToBase64(file);
+    const res = await fetch('/api/product-pdf', {
+      method: 'POST',
+      headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ pdf: b64, maxPages: 4 })
+    });
+    if (!res.ok) throw new Error('PDF 导入需要本地 demo_server（/api/product-pdf）');
+    const data = await res.json().catch(() => ({ ok: false, error: '本地服务未返回 JSON' }));
+    if (!data.ok) throw new Error(data.error || 'PDF 解析失败');
+    productState.pdfFile = file;
+    productState.file = file;
+    productState.pdfCandidates = data.candidates || [];
+    const box = $('pdfCandidates');
+    box.innerHTML = '';
+    if (!productState.pdfCandidates.length) throw new Error('没有检测到产品轮廓');
+    productState.pdfCandidates.forEach((candidate) => {
+      const btn = document.createElement('button');
+      btn.type = 'button';
+      btn.className = 'pdf-cand' + (candidate === data.selected ? ' on' : '');
+      btn.innerHTML = '<img src="' + candidate.preview + '" alt="PDF 候选视图"><span>P' +
+        (candidate.page + 1) + ' · ' + Math.round(candidate.score) + '</span>';
+      btn.addEventListener('click', () => {
+        box.querySelectorAll('.pdf-cand').forEach((b) => b.classList.remove('on'));
+        btn.classList.add('on');
+        applyPdfCandidate(candidate);
+      });
+      box.appendChild(btn);
+    });
+    box.classList.add('show');
+    applyPdfCandidate(data.selected || productState.pdfCandidates[0]);
+  } catch (err) {
+    clearPdfCandidates();
+    $('productMeta').textContent = 'PDF 解析失败：' + String(err.message || err).slice(0, 100);
+  }
+}
+
+async function importProduct(file) {
+  if (!file) return;
+  if (/\.pdf$/i.test(file.name || '') || file.type === 'application/pdf') {
+    return importPdf(file);
+  }
+  clearPdfCandidates();
+  $('productMeta').textContent = '正在解析产品图…';
+  try {
+    const out = await ProductImport.buildFromFile(file, {
+      THREE: T,
+      maxDimension: 1024,
+      fovW: S.fovW,
+      fovH: S.fovH,
+      widthMm: parseFloat($('sProductW').value) || 0,
+      thicknessMm: parseFloat($('sProductT').value) || 0,
+      backgroundTolerance: 30,
+      viewMode: $('sProductView').value,
+      capDirection: $('sProductOrient').value,
+      colorMode: $('sProductColor').value
+    });
+    clearGroup(importedProduct);
+    importedProduct.add(out.group);
+    sampleProduct.visible = false;
+    productState.meta = out.meta;
+    productState.group = out.group;
+    productState.file = file;
+    if (productState.objectUrl) URL.revokeObjectURL(productState.objectUrl);
+    productState.objectUrl = URL.createObjectURL(file);
+    $('productThumb').src = productState.objectUrl;
+    updateProductMeta(out.meta);
+    $('oProductW').textContent = $('sProductW').value ? $('sProductW').value + ' mm' : '自动';
+    $('oProductT').textContent = $('sProductT').value ? $('sProductT').value + ' mm' : '自动';
+    window.__labProduct = { meta: out.meta, group: out.group, source: 'image' };
+    applyShadowProfile();
+  } catch (err) {
+    $('productMeta').textContent = '导入失败：' + String(err.message || err).slice(0, 80);
+  }
+}
+
+function resetProduct() {
+  sampleProduct.visible = true;
+  clearGroup(importedProduct);
+  productState.meta = null;
+  productState.group = null;
+  productState.file = null;
+  productState.pdfFile = null;
+  clearPdfCandidates();
+  if (productState.objectUrl) {
+    URL.revokeObjectURL(productState.objectUrl);
+    productState.objectUrl = '';
+  }
+  $('productThumb').removeAttribute('src');
+  updateProductMeta(null);
+  window.__labProduct = null;
+  applyShadowProfile();
+}
+
+const productDrop = $('productDrop');
+const productFile = $('productFile');
+productDrop.addEventListener('click', () => productFile.click());
+productFile.addEventListener('change', (e) => {
+  const file = e.target.files && e.target.files[0];
+  e.target.value = '';
+  importProduct(file);
+});
+['dragenter', 'dragover'].forEach((ev) => productDrop.addEventListener(ev, (e) => {
+  e.preventDefault();
+  productDrop.classList.add('over');
+}));
+['dragleave', 'drop'].forEach((ev) => productDrop.addEventListener(ev, (e) => {
+  e.preventDefault();
+  productDrop.classList.remove('over');
+}));
+productDrop.addEventListener('drop', (e) => {
+  const file = e.dataTransfer.files && e.dataTransfer.files[0];
+  if (file) importProduct(file);
+});
+$('btnProductReset').addEventListener('click', resetProduct);
+$('sProductW').addEventListener('change', () => {
+  $('oProductW').textContent = $('sProductW').value ? $('sProductW').value + ' mm' : '自动';
+  if (productState.file) importProduct(productState.file);
+});
+$('sProductT').addEventListener('change', () => {
+  $('oProductT').textContent = $('sProductT').value ? $('sProductT').value + ' mm' : '自动';
+  if (productState.file) importProduct(productState.file);
+});
+['sProductView', 'sProductOrient', 'sProductColor'].forEach((id) => {
+  $(id).addEventListener('change', () => {
+    if (productState.file && !/\.pdf$/i.test(productState.file.name || '')) {
+      importProduct(productState.file);
+    }
+  });
+});
+
+/* ── 阴影控制 ─────────────────────────────────────────────── */
+$('shadowOn').addEventListener('change', (e) => {
+  S.shadowOn = e.target.checked;
+  applyShadowProfile();
+});
+$('sShadowStrength').addEventListener('input', (e) => {
+  S.shadowStrength = +e.target.value / 100;
+  $('oShadowStrength').textContent = Math.round(+e.target.value) + ' %';
+  applyShadowProfile();
+});
+$('sPenumbra').addEventListener('input', (e) => {
+  S.penumbraScale = +e.target.value / 100;
+  $('oPenumbra').textContent = Math.round(+e.target.value) + ' %';
+  applyShadowProfile();
+});
+$('shadowQuality').addEventListener('click', (e) => {
+  const btn = e.target.closest('button');
+  if (!btn) return;
+  S.shadowQuality = +btn.dataset.q || 1024;
+  $('shadowQuality').querySelectorAll('button').forEach((b) => b.classList.toggle('on', b === btn));
+  applyShadowProfile();
+});
+window.__labProduct = null;
+window.__labShadow = {
+  apply: applyShadowProfile,
+  getMetrics: () => currentShadowMetrics,
+  getState: () => ({
+    shadowOn: S.shadowOn,
+    quality: S.shadowQuality,
+    spotCasters: spots.filter((s) => s.light.castShadow).length,
+    dirCaster: !!(dirLight && dirLight.castShadow)
+  })
+};
 
 $('ver').textContent = LabData.version;
 boot();

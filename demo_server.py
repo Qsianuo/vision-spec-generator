@@ -4,7 +4,8 @@
 这个服务把同一套计算引擎包成网页：左侧拖图填参数，右侧实时出结论。
 
 设计取舍：
-  1. 零第三方依赖，只用标准库 http.server（答辩现场不装包）
+  1. 主流程零第三方依赖，只用标准库 http.server（答辩现场不装包）；
+     PDF 3D 解析为可选能力，使用 pymupdf/opencv-python/numpy
   2. 图片走 base64 + JSON，不用 multipart 解析（标准库 cgi 已废弃）
   3. 三个预设场景对应演示脚本，现场点按钮而不是打字
   4. 同一套 core 模块，命令行和网页输出完全一致——不是两套代码
@@ -38,6 +39,7 @@ from core.image_diag import diagnose, ImageDiagError
 from core.drawing import parse_drawing
 from core.procedure import build_procedure
 from core.scene import build_scene, build_lab
+from core.pdf_product import analyze_pdf_product
 from core.yvison_export import build_camera_template, save_template
 
 ROOT = os.path.dirname(os.path.abspath(__file__))
@@ -311,6 +313,13 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, f.read(), ctype)
             else:
                 self._send(404, b'{"ok":false,"error":"not found"}')
+        elif path in ("/favicon.svg", "/favicon.ico"):
+            fp = os.path.join(DIST, "favicon.svg")
+            if os.path.exists(fp):
+                with open(fp, "rb") as f:
+                    self._send(200, f.read(), "image/svg+xml")
+            else:
+                self._send(404, b'{"ok":false,"error":"not found"}')
         elif path in ("/", "/index.html", "/studio", "/about"):
             # 单页应用：前端路由统一回 index.html；未构建时退回旧版单页
             built = os.path.join(DIST, "index.html")
@@ -345,6 +354,31 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, f.read(), "application/javascript; charset=utf-8")
             else:
                 self._send(404, b'{"ok":false,"error":"bench data missing"}')
+        elif path.startswith("/js/"):
+            name = os.path.basename(urllib.parse.unquote(path[4:]))
+            fp = os.path.join(WEB, "js", name)
+            if os.path.exists(fp) and name.endswith((".js", ".mjs")):
+                with open(fp, "rb") as f:
+                    self._send(200, f.read(), "application/javascript; charset=utf-8")
+            else:
+                self._send(404, b'{"ok":false,"error":"not found"}')
+        elif path.startswith("/mediapipe/"):
+            rel = urllib.parse.unquote(path[len("/mediapipe/"):]).replace("\\", "/")
+            base = os.path.abspath(os.path.join(WEB, "vendor", "mediapipe"))
+            fp = os.path.abspath(os.path.join(base, rel))
+            if not (fp == base or fp.startswith(base + os.sep)) or not os.path.isfile(fp):
+                self._send(404, b'{"ok":false,"error":"not found"}')
+            else:
+                ext = os.path.splitext(fp)[1].lower()
+                ctype = {
+                    ".js": "application/javascript; charset=utf-8",
+                    ".mjs": "application/javascript; charset=utf-8",
+                    ".wasm": "application/wasm",
+                    ".task": "application/octet-stream",
+                    ".binarypb": "application/octet-stream",
+                }.get(ext, "application/octet-stream")
+                with open(fp, "rb") as f:
+                    self._send(200, f.read(), ctype)
         elif path.startswith("/vendor/"):
             name = os.path.basename(urllib.parse.unquote(path[8:]))
             fp = os.path.join(WEB, "vendor", name)
@@ -353,6 +387,28 @@ class Handler(BaseHTTPRequestHandler):
                     self._send(200, f.read(), "application/javascript; charset=utf-8")
             else:
                 self._send(404, b'{"ok":false,"error":"not found"}')
+        elif path == "/hikrobot-catalog":
+            fp = os.path.join(WEB, "hikrobot-catalog.html")
+            with open(fp, "rb") as f:
+                self._send(200, f.read(), "text/html; charset=utf-8")
+        elif path.startswith("/data/"):
+            rel = urllib.parse.unquote(path[len("/data/"):]).replace("\\", "/")
+            base = os.path.abspath(os.path.join(ROOT, "data"))
+            fp = os.path.abspath(os.path.join(base, rel))
+            if not (fp == base or fp.startswith(base + os.sep)) or not os.path.isfile(fp):
+                self._send(404, b'{"ok":false,"error":"not found"}')
+            else:
+                ext = os.path.splitext(fp)[1].lower()
+                ctype = {
+                    ".json": "application/json; charset=utf-8",
+                    ".png": "image/png",
+                    ".jpg": "image/jpeg",
+                    ".jpeg": "image/jpeg",
+                    ".webp": "image/webp",
+                    ".svg": "image/svg+xml",
+                }.get(ext, "application/octet-stream")
+                with open(fp, "rb") as f:
+                    self._send(200, f.read(), ctype)
         elif path == "/api/scene":
             q = urllib.parse.parse_qs(urllib.parse.urlparse(self.path).query)
             def g(k, d=None):
@@ -422,6 +478,9 @@ class Handler(BaseHTTPRequestHandler):
         if path == "/api/drawing":
             self._handle_drawing()
             return
+        if path == "/api/product-pdf":
+            self._handle_product_pdf()
+            return
         if path != "/api/spec":
             self._send(404, b'{"ok":false,"error":"not found"}')
             return
@@ -433,6 +492,26 @@ class Handler(BaseHTTPRequestHandler):
             self._send(200, body)
         except Exception as e:  # 现场宁可报错也不要静默挂掉
             msg = json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"[:300]},
+                             ensure_ascii=False).encode("utf-8")
+            self._send(500, msg)
+
+    def _handle_product_pdf(self):
+        """PDF 产品图纸 → 自动提取候选轮廓，供 /lab 生成白色 3D 实体。"""
+        try:
+            length = int(self.headers.get("Content-Length", 0))
+            if length <= 0 or length > 40 * 1024 * 1024:
+                raise ValueError("PDF 文件为空或过大")
+            payload = json.loads(self.rfile.read(length).decode("utf-8"))
+            b64 = payload.get("pdf") or ""
+            if not b64:
+                raise ValueError("没有收到 PDF 内容")
+            if "," in b64:
+                b64 = b64.split(",", 1)[1]
+            pdf_bytes = base64.b64decode(b64)
+            result = analyze_pdf_product(pdf_bytes, max_pages=int(payload.get("maxPages", 4)))
+            self._send(200, json.dumps(result, ensure_ascii=False).encode("utf-8"))
+        except Exception as e:
+            msg = json.dumps({"ok": False, "error": f"{type(e).__name__}: {e}"[:500]},
                              ensure_ascii=False).encode("utf-8")
             self._send(500, msg)
 

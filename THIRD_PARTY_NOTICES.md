@@ -54,6 +54,20 @@ OUT OF OR IN CONNECTION WITH THE SOFTWARE OR THE USE OR OTHER DEALINGS IN THE
 SOFTWARE.
 ```
 
+### MediaPipe Tasks Vision（@mediapipe/tasks-vision 1.3.0）
+
+| 项 | 值 |
+|---|---|
+| 文件 | `web/vendor/mediapipe/vision_bundle.mjs`、`web/vendor/mediapipe/wasm/vision_wasm_internal.js`、`web/vendor/mediapipe/wasm/vision_wasm_internal.wasm`、`web/vendor/mediapipe/hand_landmarker.task` |
+| 版本 | `@mediapipe/tasks-vision` **1.3.0**；手部模型 `hand_landmarker` float16 |
+| 许可证 | Apache-2.0 |
+| 版权 | Copyright © Google LLC |
+| 上游许可 | <https://github.com/google-ai-edge/mediapipe/blob/master/LICENSE> |
+| 用途 | 浏览器端手部 21 点关键点检测（`/exploded` 手势模式） |
+
+随包附带的 `LICENSE` 与 `NOTICE` 已复制到 `web/vendor/mediapipe/`。
+手部模型文件来自 MediaPipe Model Garden，分发时按上游 Apache-2.0 许可保留声明。
+
 ---
 
 ## 2. 前端构建期依赖（不随仓库分发）

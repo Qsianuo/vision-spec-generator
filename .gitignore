@@ -16,6 +16,12 @@ data/samples/*.png
 !data/samples/sample_part.png
 data/samples/drawing_*.txt
 
+# ── 厂商资料库（本地生成，不入库）──────────────────────
+# 由 scripts/collect_hikrobot.py 从海康官网采集：产品图与规格的版权属厂商，
+# 仅用于本地选型，不随仓库分发。体积约 700MB，入库会让 clone 与 CI 失去意义。
+# 需要时在本地执行：python scripts/collect_hikrobot.py
+data/hikrobot/
+
 # ── 系统 ────────────────────────────────────────────
 .DS_Store
 Thumbs.db

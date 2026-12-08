@@ -58,6 +58,13 @@ export default function AppShell({ children }) {
               3D 拆解
               <ArrowUpRight size={12} className="opacity-50 transition-opacity group-hover:opacity-100" />
             </a>
+            <a
+              href="/hikrobot-catalog"
+              className="interactive group flex items-center gap-1 rounded-[7px] px-2.5 py-1.5 text-[12.5px] text-ink-3 hover:bg-surface-2/60 hover:text-ink-1"
+            >
+              产品资料库
+              <ArrowUpRight size={12} className="opacity-50 transition-opacity group-hover:opacity-100" />
+            </a>
           </nav>
 
           <div className="ml-auto hidden items-center gap-3 sm:flex">

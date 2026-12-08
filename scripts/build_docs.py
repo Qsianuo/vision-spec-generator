@@ -20,6 +20,12 @@ SRC = ROOT / "web" / "lab.html"
 DST = ROOT / "docs" / "lab.html"
 BENCH_SRC = ROOT / "web" / "bench-data.js"
 BENCH_DST = ROOT / "docs" / "bench-data.js"
+SCENE_TOUR_SRC = ROOT / "web" / "js" / "scene-tour.js"
+SCENE_TOUR_DST = ROOT / "docs" / "js" / "scene-tour.js"
+PRODUCT_IMPORT_SRC = ROOT / "web" / "js" / "product-import.js"
+PRODUCT_IMPORT_DST = ROOT / "docs" / "js" / "product-import.js"
+SHADOW_PROFILE_SRC = ROOT / "web" / "js" / "shadow-profile.js"
+SHADOW_PROFILE_DST = ROOT / "docs" / "js" / "shadow-profile.js"
 
 # (旧文本, 新文本, 说明)。每条必须唯一命中，否则直接失败，避免静默生成错页。
 REPLACEMENTS: list[tuple[str, str, str]] = [
@@ -29,9 +35,9 @@ REPLACEMENTS: list[tuple[str, str, str]] = [
         "标题标注静态版",
     ),
     (
-        '<script src="/vendor/three.min.js"></script>\n<script src="/bench-data.js"></script>',
-        '<script src="vendor/three.min.js"></script>\n<script src="lab-data.js"></script>\n<script src="bench-data.js"></script>',
-        "three 改相对路径并引入两份静态数据层",
+        '<script src="/vendor/three.min.js"></script>\n<script src="/bench-data.js"></script>\n<script src="/js/scene-tour.js"></script>\n<script src="/js/product-import.js"></script>\n<script src="/js/shadow-profile.js"></script>',
+        '<script src="vendor/three.min.js"></script>\n<script src="lab-data.js"></script>\n<script src="bench-data.js"></script>\n<script src="js/scene-tour.js"></script>\n<script src="js/product-import.js"></script>\n<script src="js/shadow-profile.js"></script>',
+        "three / 交互脚本改相对路径并引入两份静态数据层",
     ),
     (
         """async function fetchLab(series) {
@@ -62,18 +68,23 @@ def build(text: str) -> str:
         if hits != 1:
             raise SystemExit(f"[build_docs] 锚点「{desc}」匹配 {hits} 处，期望 1 处，已中止")
         text = text.replace(old, new)
-    leftovers = [p for p in ("/api/lab", "/api/version", "/bench-data.js") if p in text]
+    leftovers = [p for p in ("/api/lab", "/api/version", "/bench-data.js", "/js/scene-tour.js", "/js/product-import.js", "/js/shadow-profile.js") if p in text]
     if leftovers:
         raise SystemExit(f"[build_docs] 产物仍含动态接口引用：{', '.join(leftovers)}")
     return text
 
 
 def main(argv: list[str]) -> int:
-    for source in (SRC, BENCH_SRC):
+    for source in (SRC, BENCH_SRC, SCENE_TOUR_SRC, PRODUCT_IMPORT_SRC, SHADOW_PROFILE_SRC):
         if not source.exists():
             raise SystemExit(f"[build_docs] 真源不存在：{source}")
     out = build(SRC.read_text(encoding="utf-8"))
     bench_data = BENCH_SRC.read_text(encoding="utf-8")
+    modules = {
+        "scene-tour.js": (SCENE_TOUR_SRC, SCENE_TOUR_DST),
+        "product-import.js": (PRODUCT_IMPORT_SRC, PRODUCT_IMPORT_DST),
+        "shadow-profile.js": (SHADOW_PROFILE_SRC, SHADOW_PROFILE_DST),
+    }
 
     if "--check" in argv:
         current = DST.read_text(encoding="utf-8") if DST.exists() else ""
@@ -83,15 +94,21 @@ def main(argv: list[str]) -> int:
             stale.append("docs/lab.html")
         if current_bench != bench_data:
             stale.append("docs/bench-data.js")
+        for name, (src, dst) in modules.items():
+            if not dst.exists() or dst.read_text(encoding="utf-8") != src.read_text(encoding="utf-8"):
+                stale.append("docs/js/" + name)
         if stale:
             print("[build_docs] 以下产物未同步，请运行 python scripts/build_docs.py：" + "、".join(stale))
             return 1
-        print("[build_docs] docs/lab.html 与 docs/bench-data.js 已同步")
+        print("[build_docs] docs/lab.html、docs/bench-data.js 与 docs/js/* 交互脚本已同步")
         return 0
 
     DST.write_text(out, encoding="utf-8", newline="\n")
     BENCH_DST.write_text(bench_data, encoding="utf-8", newline="\n")
-    print(f"[build_docs] 已生成 docs/lab.html（{len(out)} 字符）与 docs/bench-data.js（{len(bench_data)} 字符）")
+    for name, (src, dst) in modules.items():
+        dst.parent.mkdir(parents=True, exist_ok=True)
+        dst.write_text(src.read_text(encoding="utf-8"), encoding="utf-8", newline="\n")
+    print(f"[build_docs] 已生成 docs/lab.html（{len(out)} 字符）、docs/bench-data.js（{len(bench_data)} 字符）与 docs/js/*（{len(modules)} 个交互脚本）")
     return 0
 
 
